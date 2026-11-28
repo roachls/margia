@@ -144,6 +144,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
                 btn -> btn == ButtonType.OK ? actionItems.stream().map(MutableAction::toActionDef).toList() : null);
     }
 
+    @SuppressWarnings("unused")
     private void configureTable() {
         TableColumn<MutableAction, String> orderCol = new TableColumn<>("#");
         orderCol.setPrefWidth(36);
@@ -163,7 +164,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
         removeCol.setCellFactory(_ -> new TableCell<>() {
             private final Button removeBtn = new Button("Remove");
             {
-                removeBtn.setOnAction(_ -> {
+                removeBtn.setOnAction(ignored -> {
                     MutableAction item = getTableView().getItems().get(getIndex());
                     actionItems.remove(item);
                 });
