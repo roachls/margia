@@ -254,9 +254,16 @@ public class MusicianComponent extends Group implements PropertyChangeListener {
      * Updates the 3D sphere material and wireframe selection indicator.
      */
     void updateAppearance() {
-        Color displayColor = musician.isMuted() ? color.interpolate(Color.GRAY, 0.75) : color;
-        sphereMaterial.setDiffuseColor(displayColor);
-        sphereMaterial.setSpecularColor(musician.isMuted() ? Color.DARKGRAY : Color.WHITE);
+        if (musician.isMuted()) {
+            // Keep the musician's hue/brightness, but make it translucent (alpha = 0.28)
+            Color ghostColor = Color.color(color.getRed(), color.getGreen(), color.getBlue(), 0.28);
+            sphereMaterial.setDiffuseColor(ghostColor);
+            // Subtle translucent specular highlight so the 3D form still reads cleanly
+            sphereMaterial.setSpecularColor(Color.color(1.0, 1.0, 1.0, 0.25));
+        } else {
+            sphereMaterial.setDiffuseColor(color);
+            sphereMaterial.setSpecularColor(Color.WHITE);
+        }
         selectionBox.setVisible(selected);
     }
 
