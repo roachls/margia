@@ -7,35 +7,41 @@ import org.roach.margia.controller.Musician;
 import org.roach.margia.model.MusicianComponentOptions;
 import org.roach.margia.model.MusicianList;
 import org.roach.margia.storage.Options;
-import org.roach.margia.storage.Persistence;
 
 import javafx.application.Platform;
 import javafx.collections.*;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.StackPane;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 import javafx.util.StringConverter;
 
-class OptionsWindow extends Stage {
-    private static final String HEIGHT_PROPERTY = "_height";
-    private static final String WIDTH_PROPERTY = "_width";
-    private static final String Y_PROPERTY = "_y";
-    private static final String X_PROPERTY = "_x";
+/**
+ * Dockable, resizable right-hand sidebar containing global and per-musician
+ * options.
+ */
+class OptionsWindow extends BorderPane {
     static final String OPTIONS_WINDOW_NAME = "optionsWindow";
-
     static final String MUSICIAN = "Musician ";
+
     private final ObservableList<Integer> selectedAgentIds = FXCollections.observableArrayList();
-    private final Map<Integer, TreeItem<Object>> musicianNodes = new HashMap<>();
+    private final Map<Integer, MusicianOptionsPanel> musicianPanels = new TreeMap<>();
+    private MusicianOptionsPanel defaultPanel;
     private boolean isSyncingSelection = false;
+    private final Runnable onCollapseCallback;
 
     @FXML
-    private BorderPane borderPane;
+    private TabPane categoryTabs;
+    @FXML
+    private Tab musicianTab;
+    @FXML
+    private ComboBox<String> musicianSelector;
+    @FXML
+    private Button defaultsBtn;
+    @FXML
+    private ScrollPane musicianScrollPane;
+
     @FXML
     private UiOptionsPanel uiPanel;
     @FXML
@@ -45,16 +51,50 @@ class OptionsWindow extends Stage {
     @FXML
     private MusicPanel globalMusicPanel;
 
+    private static final String DEFAULTS_LABEL = "Default Musician Settings";
+    private static final String MULTI_PREFIX = "Multiple Selected (";
+
+    OptionsWindow(Runnable onCollapseCallback) {
+        this.onCollapseCallback = onCollapseCallback;
+
+        FXMLLoader loader = new FXMLLoader(getClass().getResource("OptionsWindow.fxml"));
+        loader.setRoot(this);
+        loader.setController(this);
+
+        try {
+            loader.load();
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to load OptionsWindow.fxml", e);
+        }
+
+        updateOptions();
+    }
+
     @FXML
-    private TreeView<Object> tree;
-    @FXML
-    private TreeItem<Object> root;
-    @FXML
-    private TreeItem<Object> musiciansNode;
-    @FXML
-    private StackPane warningPanel;
-    @FXML
-    private TreeItem<Object> defaultOptionsNode;
+    private void initialize() {
+        musicianSelector.getItems().add(DEFAULTS_LABEL);
+        musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+
+        musicianSelector.valueProperty().addListener((_, _, newVal) -> {
+            if (isSyncingSelection || newVal == null) {
+                return;
+            }
+            if (DEFAULTS_LABEL.equals(newVal)) {
+                showDefaultMusicianPanel();
+                selectedAgentIds.clear();
+            } else if (newVal.startsWith(MUSICIAN)) {
+                int id = Integer.parseInt(newVal.substring(MUSICIAN.length()));
+                var panel = musicianPanels.get(id);
+                if (panel != null) {
+                    panel.syncSelectedTab();
+                    musicianScrollPane.setContent(panel);
+                    selectedAgentIds.setAll(id);
+                }
+            }
+        });
+
+        initDefaultOptionsNode();
+    }
 
     private void initDefaultOptionsNode() {
         var defaultMusicianOpts = Options.getInstance().getDefaultMusicianOptions();
@@ -64,133 +104,58 @@ class OptionsWindow extends Stage {
         var ui = new MusicianUiPanel(-1, defaultCompOpts);
         var music = new MusicianMusicalOptionsPanel(defaultMusicianOpts);
         var rule = new MusicianRuleOptionsPanel(-1, defaultMusicianOpts.getRuleOptions());
-        var defaultPanel = new MusicianOptionsPanel(ui, music, rule);
+        this.defaultPanel = new MusicianOptionsPanel(ui, music, rule);
 
-        defaultOptionsNode.setValue(defaultPanel);
-        if (borderPane.getCenter() instanceof MusicianOptionsPanel current && current.isDefaultOptions()) {
-            borderPane.setCenter(defaultPanel);
+        if (musicianScrollPane.getContent() == null
+                || (musicianScrollPane.getContent() instanceof MusicianOptionsPanel cur && cur.isDefaultOptions())) {
+            musicianScrollPane.setContent(defaultPanel);
         }
-    }
-
-    OptionsWindow(Window owner) {
-        setTitle("Options");
-        if (owner != null) {
-            initOwner(owner);
-        }
-
-        setupPersistenceListeners();
-
-        FXMLLoader loader = new FXMLLoader(getClass().getResource("OptionsWindow.fxml"));
-        loader.setController(this);
-
-        try {
-            BorderPane loadedRoot = loader.load();
-            setScene(new Scene(loadedRoot));
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to load OptionsWindow.fxml", e);
-        }
-
-        restoreWindowBounds();
-
-        if (Persistence.getInstance().getBoolean(OPTIONS_WINDOW_NAME + "_visible", false)) {
-            show();
-        }
-
-        updateOptions();
     }
 
     @FXML
-    private void initialize() {
-        tree.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
-
-        tree.setCellFactory(_ -> new TreeCell<>() {
-            @Override
-            protected void updateItem(Object item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    setText(item.toString());
-                    setGraphic(null);
-                }
-            }
-        });
-
-        // Listen for multi-selection changes in the JavaFX TreeView
-        tree.getSelectionModel().getSelectedItems().addListener((ListChangeListener<TreeItem<Object>>) _ -> {
-            var selectedItems = tree.getSelectionModel().getSelectedItems();
-            int selectedCount = selectedItems.size();
-
-            if (selectedCount == 1) {
-                var userObject = selectedItems.get(0).getValue();
-                if (userObject instanceof MusicianOptionsPanel mop) {
-                    mop.syncSelectedTab();
-                }
-                if (userObject instanceof Node node) {
-                    borderPane.setCenter(node);
-                }
-            } else if (selectedCount > 1) {
-                var firstObjectType = selectedItems.get(0).getValue().getClass();
-                boolean areAllSameType = selectedItems.stream().map(TreeItem::getValue).map(Object::getClass)
-                        .allMatch(firstObjectType::equals);
-
-                boolean containsDefault = selectedItems.stream().map(TreeItem::getValue)
-                        .anyMatch(v -> v instanceof MusicianOptionsPanel mop && mop.isDefaultOptions());
-
-                if (!areAllSameType || containsDefault) {
-                    borderPane.setCenter(warningPanel);
-                } else {
-                    setupMultipleSelection(selectedItems, borderPane);
-                }
-            }
-
-            if (!isSyncingSelection) {
-                if (selectedCount > 0) {
-                    var musicianIdList = new ArrayList<Integer>();
-                    for (var item : selectedItems) {
-                        var valueStr = item.getValue().toString();
-                        if (valueStr != null && valueStr.startsWith(MUSICIAN)) {
-                            var musicianId = Integer.parseInt(valueStr.substring(MUSICIAN.length()));
-                            musicianIdList.add(musicianId);
-                        }
-                    }
-                    selectedAgentIds.setAll(musicianIdList);
-                } else {
-                    selectedAgentIds.clear();
-                }
-            }
-
-        });
-        initDefaultOptionsNode();
-    }
-
-    private void setupPersistenceListeners() {
-        xProperty().addListener((_, _, newVal) -> saveBounds(X_PROPERTY, newVal));
-        yProperty().addListener((_, _, newVal) -> saveBounds(Y_PROPERTY, newVal));
-        widthProperty().addListener((_, _, newVal) -> saveBounds(WIDTH_PROPERTY, newVal));
-        heightProperty().addListener((_, _, newVal) -> saveBounds(HEIGHT_PROPERTY, newVal));
-    }
-
-    private void saveBounds(String propertySuffix, Number value) {
-        if (isShowing()) {
-            Persistence.getInstance().saveProperty(OPTIONS_WINDOW_NAME + propertySuffix,
-                    Integer.toString(value.intValue()));
+    private void onDefaultsClicked() {
+        isSyncingSelection = true;
+        try {
+            musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+            showDefaultMusicianPanel();
+            selectedAgentIds.clear();
+        } finally {
+            isSyncingSelection = false;
         }
     }
 
-    private void restoreWindowBounds() {
-        var persistence = Persistence.getInstance();
-        setX(persistence.getInt(OPTIONS_WINDOW_NAME + X_PROPERTY, 100));
-        setY(persistence.getInt(OPTIONS_WINDOW_NAME + Y_PROPERTY, 100));
-        setWidth(persistence.getInt(OPTIONS_WINDOW_NAME + WIDTH_PROPERTY, 600));
-        setHeight(persistence.getInt(OPTIONS_WINDOW_NAME + HEIGHT_PROPERTY, 400));
+    @FXML
+    private void onCollapseClicked() {
+        if (onCollapseCallback != null) {
+            onCollapseCallback.run();
+        }
+    }
+
+    private void showDefaultMusicianPanel() {
+        if (defaultPanel != null) {
+            defaultPanel.syncSelectedTab();
+            musicianScrollPane.setContent(defaultPanel);
+        }
+    }
+
+    private void rebuildSelectorItems() {
+        String current = musicianSelector.getValue();
+        musicianSelector.getItems().clear();
+        musicianSelector.getItems().add(DEFAULTS_LABEL);
+        for (int id : musicianPanels.keySet()) {
+            musicianSelector.getItems().add(MUSICIAN + id);
+        }
+        if (current != null && musicianSelector.getItems().contains(current)) {
+            musicianSelector.getSelectionModel().select(current);
+        } else {
+            musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+        }
     }
 
     void syncExistingMusicians() {
         for (var musician : MusicianList.getInstance().getMusicians().values()) {
             var id = musician.getId();
-            if (musicianNodes.containsKey(id)) {
+            if (musicianPanels.containsKey(id)) {
                 continue;
             }
             var compOptions = Options.getInstance().getUiOptions().getMusicianComponents().computeIfAbsent(id,
@@ -200,17 +165,19 @@ class OptionsWindow extends Stage {
             var newRulePanel = new MusicianRuleOptionsPanel(id, musician.getOptions().getRuleOptions());
             var newOptionsPanel = new MusicianOptionsPanel(newUiPanel, newMusicianPanel, newRulePanel);
 
-            var newNode = new TreeItem<Object>(newOptionsPanel);
-            musiciansNode.getChildren().add(newNode);
-            musicianNodes.put(id, newNode);
+            musicianPanels.put(id, newOptionsPanel);
         }
-        musiciansNode.setExpanded(true);
+        isSyncingSelection = true;
+        try {
+            rebuildSelectorItems();
+        } finally {
+            isSyncingSelection = false;
+        }
     }
 
     public ObservableList<Integer> getSelectedAgentIds() {
         return FXCollections.unmodifiableObservableList(selectedAgentIds);
     }
-
 
     void onAgentAdded(MusicianComponent mc) {
         if (mc == null) {
@@ -218,7 +185,7 @@ class OptionsWindow extends Stage {
         }
         Platform.runLater(() -> {
             var id = mc.getMusician().getId();
-            if (musicianNodes.containsKey(id)) {
+            if (musicianPanels.containsKey(id)) {
                 return;
             }
             var newUiPanel = new MusicianUiPanel(id, mc.getOptions());
@@ -226,11 +193,13 @@ class OptionsWindow extends Stage {
             var newRulePanel = new MusicianRuleOptionsPanel(id, mc.getMusician().getOptions().getRuleOptions());
             var newOptionsPanel = new MusicianOptionsPanel(newUiPanel, newMusicianPanel, newRulePanel);
 
-            var newNode = new TreeItem<Object>(newOptionsPanel);
-
-            musiciansNode.getChildren().add(newNode);
-            musiciansNode.setExpanded(true);
-            musicianNodes.put(id, newNode);
+            musicianPanels.put(id, newOptionsPanel);
+            isSyncingSelection = true;
+            try {
+                rebuildSelectorItems();
+            } finally {
+                isSyncingSelection = false;
+            }
         });
     }
 
@@ -240,10 +209,18 @@ class OptionsWindow extends Stage {
         }
         Platform.runLater(() -> {
             var id = mc.getMusician().getId();
-            var nodeToRemove = musicianNodes.remove(id);
-
-            if (nodeToRemove != null) {
-                musiciansNode.getChildren().remove(nodeToRemove);
+            var removed = musicianPanels.remove(id);
+            if (removed != null) {
+                isSyncingSelection = true;
+                try {
+                    rebuildSelectorItems();
+                    if (musicianScrollPane.getContent() == removed) {
+                        musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+                        showDefaultMusicianPanel();
+                    }
+                } finally {
+                    isSyncingSelection = false;
+                }
             }
         });
     }
@@ -252,57 +229,36 @@ class OptionsWindow extends Stage {
         Platform.runLater(() -> {
             isSyncingSelection = true;
             try {
-                var selectionModel = tree.getSelectionModel();
-                selectionModel.clearSelection();
+                var panels = selectedMusicians.stream().map(Musician::getId).map(musicianPanels::get)
+                        .filter(Objects::nonNull).toList();
 
-                var itemsToSelect = selectedMusicians.stream()
-                        .map(Musician::getId)
-                        .map(musicianNodes::get)
-                        .filter(Objects::nonNull)
-                        .toList();
+                if (panels.isEmpty()) {
+                    // Remove any temporary multi-select label and show defaults
+                    musicianSelector.getItems().removeIf(s -> s.startsWith(MULTI_PREFIX));
+                    musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+                    showDefaultMusicianPanel();
+                } else if (panels.size() == 1) {
+                    musicianSelector.getItems().removeIf(s -> s.startsWith(MULTI_PREFIX));
+                    int id = selectedMusicians.get(0).getId();
+                    var singlePanel = panels.get(0);
+                    singlePanel.syncSelectedTab();
+                    musicianScrollPane.setContent(singlePanel);
+                    musicianSelector.getSelectionModel().select(MUSICIAN + id);
+                    categoryTabs.getSelectionModel().select(musicianTab);
+                } else {
+                    String multiLabel = MULTI_PREFIX + panels.size() + ")";
+                    musicianSelector.getItems().removeIf(s -> s.startsWith(MULTI_PREFIX));
+                    musicianSelector.getItems().add(0, multiLabel);
+                    musicianSelector.getSelectionModel().select(multiLabel);
 
-                if (!itemsToSelect.isEmpty()) {
-                    musiciansNode.setExpanded(true);
-
-                    for (var item : itemsToSelect) {
-                        selectionModel.select(item);
-                    }
-
-                    int firstRowIndex = tree.getRow(itemsToSelect.get(0));
-                    if (firstRowIndex >= 0) {
-                        tree.scrollTo(firstRowIndex);
-                    }
+                    var multipleEditor = new MusicianOptionsPanel(panels);
+                    musicianScrollPane.setContent(multipleEditor);
+                    categoryTabs.getSelectionModel().select(musicianTab);
                 }
             } finally {
                 isSyncingSelection = false;
             }
         });
-    }
-
-    private static void setupMultipleSelection(List<TreeItem<Object>> selectedItems, BorderPane borderPane) {
-        if (selectedItems.isEmpty()) {
-            return;
-        }
-        var userObjects = selectedItems.stream().map(TreeItem::getValue).toList();
-
-        if (userObjects.get(0) instanceof MusicianOptionsPanel) {
-            var mups = userObjects.stream().map(MusicianOptionsPanel.class::cast).toList();
-            setupMultipleMusicianUi(mups, borderPane);
-        }
-    }
-
-    private static void setupMultipleMusicianUi(List<MusicianOptionsPanel> mups, BorderPane borderPane) {
-        var multipleEditor = new MusicianOptionsPanel(mups);
-        borderPane.setCenter(multipleEditor);
-    }
-
-    public void setVisible(boolean visible) {
-        if (visible) {
-            show();
-        } else {
-            hide();
-        }
-        Persistence.getInstance().saveProperty(OPTIONS_WINDOW_NAME + "_visible", Boolean.toString(isShowing()));
     }
 
     static Label createLabelFor(String propertyName, Node target) {
@@ -331,15 +287,14 @@ class OptionsWindow extends Stage {
     void updateOptions() {
         Platform.runLater(() -> {
             var options = Options.getInstance();
-
             uiPanel.gravity.getValueFactory().setValue(options.getUiOptions().getGravity());
             uiPanel.showIcons.setSelected(options.getUiOptions().isShowNumbers());
             uiPanel.edgeLength.getValueFactory().setValue(options.getUiOptions().getEdgeLength());
             uiPanel.windSpeed.getValueFactory().setValue(options.getUiOptions().getWindSpeed());
             uiPanel.animateBackground.setSelected(options.getUiOptions().isAnimateBackground());
-
+            uiPanel.threeDMode.setSelected(options.getUiOptions().isThreeDMode());
+            uiPanel.show3dGuidelines.setSelected(options.getUiOptions().isShowGuidelines());
             miscPanel.randomSeedSpinner.getValueFactory().setValue(options.getRandomSeed());
-
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
             midiPanel.sendMidiTimecode.setSelected(options.getMidiOptions().isSendingMidiTimecode());
             midiPanel.sendPanMessage.setSelected(options.getMidiOptions().isSendPanMessage());
@@ -350,7 +305,9 @@ class OptionsWindow extends Stage {
                     .setValue(options.getMidiOptions().getVerticalPanController());
             midiPanel.verticalPanWithRelativeLocations
                     .setSelected(options.getMidiOptions().isVerticalPanWithRelativeLocations());
-
+            midiPanel.sendDepthMessage.setSelected(options.getMidiOptions().isSendDepthMessage());
+            midiPanel.depthController.getValueFactory().setValue(options.getMidiOptions().getDepthController());
+            midiPanel.depthWithRelativeLocations.setSelected(options.getMidiOptions().isDepthWithRelativeLocations());
             globalMusicPanel.maxQueueSize.getValueFactory().setValue(options.getMusicOptions().getMaxQueueSize());
             initDefaultOptionsNode();
         });

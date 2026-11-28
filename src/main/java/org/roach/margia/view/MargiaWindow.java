@@ -14,6 +14,7 @@ import org.roach.margia.controller.timing.TimingSource;
 import org.roach.margia.model.Key;
 import org.roach.margia.model.MusicianList;
 import org.roach.margia.storage.Options;
+import org.roach.margia.storage.Persistence;
 import org.roach.margia.util.DieRoller;
 import org.roach.margia.util.MargiaFileUtils;
 import org.roach.margia.view.AgentPanel.EditMode;
@@ -196,6 +197,12 @@ public class MargiaWindow extends Stage {
     private OptionsWindow optionsWindow;
     private final TransportPanel transportPanel;
     private boolean fullScreen;
+    private static final String SIDEBAR_VISIBLE_KEY = OptionsWindow.OPTIONS_WINDOW_NAME + "_visible";
+    private static final String SIDEBAR_DIVIDER_KEY = OptionsWindow.OPTIONS_WINDOW_NAME + "_divider";
+
+    @FXML
+    private SplitPane mainSplitPane;
+    private double lastDividerPosition = 0.72; // Default: ~72% AgentPanel, ~28% Options sidebar
 
     /**
      * Constructs a {@link MargiaWindow}
@@ -263,7 +270,13 @@ public class MargiaWindow extends Stage {
             }
         });
 
-        optionsWindow = new OptionsWindow(this);
+        optionsWindow = new OptionsWindow(this::hideOptionsSidebar);
+        SplitPane.setResizableWithParent(optionsWindow, false);
+
+        lastDividerPosition = Persistence.getInstance().getDouble(SIDEBAR_DIVIDER_KEY, 0.72);
+        if (Persistence.getInstance().getBoolean(SIDEBAR_VISIBLE_KEY, false)) {
+            showOptionsSidebar();
+        }
     }
 
     private void assignIconsAndTooltips() {
@@ -493,9 +506,43 @@ public class MargiaWindow extends Stage {
 
     @FXML
     private void onShowOptionsClicked() {
-        if (optionsWindow != null) {
-            optionsWindow.setVisible(true);
-            optionsWindow.toFront();
+        if (isOptionsSidebarVisible()) {
+            hideOptionsSidebar();
+        } else {
+            showOptionsSidebar();
+        }
+    }
+
+    private boolean isOptionsSidebarVisible() { return mainSplitPane.getItems().contains(optionsWindow); }
+
+    private void showOptionsSidebar() {
+        if (!isOptionsSidebarVisible()) {
+            mainSplitPane.getItems().add(optionsWindow);
+            Platform.runLater(() -> {
+                mainSplitPane.setDividerPositions(lastDividerPosition);
+                // Persist divider position whenever the user drags the splitter bar
+                if (!mainSplitPane.getDividers().isEmpty()) {
+                    mainSplitPane.getDividers().get(0).positionProperty().addListener((_, _, newPos) -> {
+                        if (isOptionsSidebarVisible()) {
+                            lastDividerPosition = newPos.doubleValue();
+                            Persistence.getInstance().saveProperty(SIDEBAR_DIVIDER_KEY,
+                                    Double.toString(lastDividerPosition));
+                        }
+                    });
+                }
+            });
+            Persistence.getInstance().saveProperty(SIDEBAR_VISIBLE_KEY, "true");
+        }
+    }
+
+    private void hideOptionsSidebar() {
+        if (isOptionsSidebarVisible()) {
+            if (!mainSplitPane.getDividers().isEmpty()) {
+                lastDividerPosition = mainSplitPane.getDividers().get(0).getPosition();
+                Persistence.getInstance().saveProperty(SIDEBAR_DIVIDER_KEY, Double.toString(lastDividerPosition));
+            }
+            mainSplitPane.getItems().remove(optionsWindow);
+            Persistence.getInstance().saveProperty(SIDEBAR_VISIBLE_KEY, "false");
         }
     }
 

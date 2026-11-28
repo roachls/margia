@@ -56,6 +56,16 @@ public class Persistence {
      * @return the value associated with the given property, or {@code defaultValue}
      *         if not found
      */
+    public double getDouble(String propertyName, double defaultValue) {
+        return prefs.getDouble(propertyName, defaultValue);
+    }
+
+    /**
+     * @param propertyName name of property to retrieve
+     * @param defaultValue default value to return if not found
+     * @return the value associated with the given property, or {@code defaultValue}
+     *         if not found
+     */
     public boolean getBoolean(String propertyName, boolean defaultValue) {
         return prefs.getBoolean(propertyName, defaultValue);
     }
