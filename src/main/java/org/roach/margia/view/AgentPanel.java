@@ -96,6 +96,7 @@ public class AgentPanel extends Pane {
 
     private boolean autoOrbit = false;
     private Timeline cameraResetTimeline;
+    private final Group boundsGuideLayer = new Group();
 
     /**
      * Constructor
@@ -188,15 +189,20 @@ public class AgentPanel extends Pane {
     private void setup3DScene() {
         setFocusTraversable(true);
 
-        worldRoot.getChildren().addAll(edgeLayer, nodeLayer);
+        buildBoundsGuide();
+        worldRoot.getChildren().addAll(edgeLayer, boundsGuideLayer, nodeLayer);
 
         // Lighting for 3D spheres and edges
-        AmbientLight ambientLight = new AmbientLight(Color.color(0.45, 0.45, 0.45));
-        PointLight keyLight = new PointLight(Color.WHITE);
-        keyLight.setTranslateX(-400);
-        keyLight.setTranslateY(-500);
-        keyLight.setTranslateZ(-800);
-        worldRoot.getChildren().addAll(ambientLight, keyLight);
+        AmbientLight ambientLight = new AmbientLight(Color.color(0.32, 0.34, 0.40));
+        PointLight keyLight = new PointLight(Color.color(1.0, 0.98, 0.94)); // Warm key
+        keyLight.setTranslateX(-450);
+        keyLight.setTranslateY(-550);
+        keyLight.setTranslateZ(-850);
+        PointLight rimLight = new PointLight(Color.color(0.45, 0.65, 1.0)); // Cool rim highlight
+        rimLight.setTranslateX(550);
+        rimLight.setTranslateY(450);
+        rimLight.setTranslateZ(750);
+        worldRoot.getChildren().addAll(ambientLight, keyLight, rimLight);
 
         // Orbital camera rig centered at (0, 0, 0)
         camera.setNearClip(1.0);
@@ -214,6 +220,47 @@ public class AgentPanel extends Pane {
 
         // Insert 3D SubScene behind the 2D HUD Canvas
         getChildren().add(0, subScene);
+    }
+
+    private void buildBoundsGuide() {
+        boundsGuideLayer.getChildren().clear();
+        double size = WORLD_HALF_EXTENT * 2.0;
+
+        // Wireframe bounding cube showing physics limits
+        Box cage = new Box(size, size, size);
+        cage.setDrawMode(DrawMode.LINE);
+        cage.setCullFace(CullFace.NONE);
+        PhongMaterial cageMat = new PhongMaterial(Color.color(1.0, 1.0, 1.0, 0.14));
+        cage.setMaterial(cageMat);
+
+        // Faint floor grid at the bottom of the bounding cube (Y = +WORLD_HALF_EXTENT)
+        Group floorGrid = new Group();
+        PhongMaterial gridMat = new PhongMaterial(Color.color(1.0, 1.0, 1.0, 0.10));
+        int divisions = 8;
+        double step = size / divisions;
+        for (int i = 0; i <= divisions; i++) {
+            double offset = -WORLD_HALF_EXTENT + i * step;
+
+            Cylinder lineX = new Cylinder(0.6, size);
+            lineX.setMaterial(gridMat);
+            lineX.setRotationAxis(Rotate.Z_AXIS);
+            lineX.setRotate(90);
+            lineX.setTranslateY(WORLD_HALF_EXTENT);
+            lineX.setTranslateZ(offset);
+
+            Cylinder lineZ = new Cylinder(0.6, size);
+            lineZ.setMaterial(gridMat);
+            lineZ.setRotationAxis(Rotate.X_AXIS);
+            lineZ.setRotate(90);
+            lineZ.setTranslateY(WORLD_HALF_EXTENT);
+            lineZ.setTranslateX(offset);
+
+            floorGrid.getChildren().addAll(lineX, lineZ);
+        }
+
+        boundsGuideLayer.getChildren().addAll(cage, floorGrid);
+        boundsGuideLayer.setMouseTransparent(true);
+        boundsGuideLayer.visibleProperty().bind(Options.getInstance().getUiOptions().threeDModeProperty());
     }
 
     void init() {
@@ -1024,12 +1071,21 @@ public class AgentPanel extends Pane {
     /**
      * 3D Edge composed of a Cylinder shaft and a custom Cone arrowhead.
      */
+    /**
+     * 3D curved quadratic Bezier edge composed of segmented Cylinders and an
+     * aligned Cone arrowhead.
+     */
     static class Edge {
+        private static final int SEGMENTS = 8;
+        private static final double SHAFT_RADIUS = 1.2;
+        private static final double ARROW_HEIGHT = 11.0;
+
         private final MusicianComponent source;
         private final MusicianComponent target;
         double idealLength;
+
         final Group group = new Group();
-        private final Cylinder shaft = new Cylinder(1.2, 10.0);
+        private final Cylinder[] segments = new Cylinder[SEGMENTS];
         private final MeshView arrowHead;
         private final PhongMaterial material = new PhongMaterial();
 
@@ -1037,11 +1093,19 @@ public class AgentPanel extends Pane {
             this.source = source;
             this.target = target;
             this.idealLength = idealLength;
-            arrowHead = createConeMesh(4.5f, 11.0f, 8);
-            shaft.setMaterial(material);
+
+            for (int i = 0; i < SEGMENTS; i++) {
+                Cylinder seg = new Cylinder(SHAFT_RADIUS, 10.0);
+                seg.setMaterial(material);
+                segments[i] = seg;
+                group.getChildren().add(seg);
+            }
+
+            arrowHead = createConeMesh(4.5f, (float) ARROW_HEIGHT, 8);
             arrowHead.setMaterial(material);
+
             group.setMouseTransparent(true);
-            group.getChildren().addAll(shaft, arrowHead);
+            group.getChildren().add(arrowHead);
             updateTransform();
         }
 
@@ -1049,45 +1113,97 @@ public class AgentPanel extends Pane {
             Color edgeColor = source.getColor();
             material.setDiffuseColor(edgeColor);
             material.setSpecularColor(edgeColor.brighter());
+
             Point3D start = source.getCenter();
             Point3D end = target.getCenter();
             Point3D diff = end.subtract(start);
             double totalDist = diff.magnitude();
             double targetRadius = target.getRadius();
-            if (totalDist <= targetRadius + 2.0) {
+
+            if (totalDist <= targetRadius + ARROW_HEIGHT + 2.0) {
                 group.setVisible(false);
                 return;
             }
             group.setVisible(true);
+
             Point3D dir = diff.normalize();
-            Point3D tipPos = end.subtract(dir.multiply(targetRadius));
-            double shaftLen = Math.max(1.0, totalDist - targetRadius - 8.0);
-            Point3D shaftEnd = start.add(dir.multiply(shaftLen));
-            Point3D shaftMid = start.midpoint(shaftEnd);
-            // Compute rotation from Y-axis (0,1,0) to edge direction vector
-            Point3D yAxis = new Point3D(0, 1, 0);
-            Point3D rotAxis = yAxis.crossProduct(dir);
-            double angle = Math.toDegrees(Math.acos(Math.clamp(yAxis.dotProduct(dir), -1.0, 1.0)));
-            shaft.setHeight(shaftLen);
-            shaft.setTranslateX(shaftMid.getX());
-            shaft.setTranslateY(shaftMid.getY());
-            shaft.setTranslateZ(shaftMid.getZ());
-            arrowHead.setTranslateX(tipPos.getX());
-            arrowHead.setTranslateY(tipPos.getY());
-            arrowHead.setTranslateZ(tipPos.getZ());
-            if (rotAxis.magnitude() > 0.0001) {
-                Rotate rot = new Rotate(angle, rotAxis);
-                shaft.getTransforms().setAll(rot);
-                arrowHead.getTransforms().setAll(rot);
+
+            // Perpendicular bow vector: opposite directions for A->B vs B->A
+            Point3D side = dir.crossProduct(new Point3D(0, 1, 0));
+            if (side.magnitude() < 0.01) {
+                side = dir.crossProduct(new Point3D(1, 0, 0));
+            }
+            double bowAmount = Math.min(32.0, totalDist * 0.16);
+            Point3D control = start.midpoint(end).add(side.normalize().multiply(bowAmount));
+
+            // Tangent at the end of the Bezier curve (2 * (end - control))
+            Point3D endTangent = end.subtract(control);
+            if (endTangent.magnitude() < 0.001) {
+                endTangent = dir;
             } else {
-                shaft.getTransforms().clear();
-                arrowHead.getTransforms().clear();
+                endTangent = endTangent.normalize();
+            }
+
+            // Place arrowhead tip right on the target sphere's surface
+            Point3D tipPos = end.subtract(endTangent.multiply(targetRadius));
+            orientNode(arrowHead, tipPos, endTangent);
+
+            // Curve shaft ends at the base of the arrowhead cone
+            Point3D curveEnd = tipPos.subtract(endTangent.multiply(ARROW_HEIGHT * 0.85));
+
+            Point3D prevPt = start;
+            for (int i = 1; i <= SEGMENTS; i++) {
+                double t = (double) i / SEGMENTS;
+                Point3D currPt = evalQuadraticBezier(start, control, curveEnd, t);
+
+                Point3D segDiff = currPt.subtract(prevPt);
+                double segLen = segDiff.magnitude();
+                Cylinder seg = segments[i - 1];
+
+                if (segLen > 0.01) {
+                    seg.setVisible(true);
+                    // Overlap segment length slightly (1.05x) to eliminate tiny gaps at bends
+                    seg.setHeight(segLen * 1.05);
+                    Point3D mid = prevPt.midpoint(currPt);
+                    orientNode(seg, mid, segDiff.normalize());
+                } else {
+                    seg.setVisible(false);
+                }
+                prevPt = currPt;
+            }
+        }
+
+        private static Point3D evalQuadraticBezier(Point3D p0, Point3D p1, Point3D p2, double t) {
+            double oneMinusT = 1.0 - t;
+            double a = oneMinusT * oneMinusT;
+            double b = 2.0 * oneMinusT * t;
+            double c = t * t;
+            return new Point3D(a * p0.getX() + b * p1.getX() + c * p2.getX(),
+                    a * p0.getY() + b * p1.getY() + c * p2.getY(), a * p0.getZ() + b * p1.getZ() + c * p2.getZ());
+        }
+
+        private static void orientNode(Node node, Point3D position, Point3D direction) {
+            node.setTranslateX(position.getX());
+            node.setTranslateY(position.getY());
+            node.setTranslateZ(position.getZ());
+
+            Point3D yAxis = new Point3D(0, 1, 0);
+            Point3D rotAxis = yAxis.crossProduct(direction);
+            double angle = Math.toDegrees(Math.acos(Math.clamp(yAxis.dotProduct(direction), -1.0, 1.0)));
+
+            if (rotAxis.magnitude() > 0.0001) {
+                node.getTransforms().setAll(new Rotate(angle, rotAxis));
+            } else if (yAxis.dotProduct(direction) < 0) {
+                node.getTransforms().setAll(new Rotate(180.0, Rotate.X_AXIS));
+            } else {
+                node.getTransforms().clear();
             }
         }
 
         private static MeshView createConeMesh(float radius, float height, int divisions) {
             TriangleMesh mesh = new TriangleMesh();
             mesh.getTexCoords().addAll(0.5f, 0.5f);
+
             // Vertex 0: Tip at (0, 0, 0); base vertices at y = -height
             mesh.getPoints().addAll(0f, 0f, 0f);
             for (int i = 0; i < divisions; i++) {
@@ -1096,15 +1212,13 @@ public class AgentPanel extends Pane {
                 float z = (float) (radius * Math.sin(theta));
                 mesh.getPoints().addAll(x, -height, z);
             }
-            // Center of base
             mesh.getPoints().addAll(0f, -height, 0f);
             int baseCenterIdx = divisions + 1;
+
             for (int i = 0; i < divisions; i++) {
                 int curr = i + 1;
                 int next = (i + 1) % divisions + 1;
-                // Side triangle
                 mesh.getFaces().addAll(0, 0, next, 0, curr, 0);
-                // Base cap triangle
                 mesh.getFaces().addAll(baseCenterIdx, 0, curr, 0, next, 0);
             }
             return new MeshView(mesh);
