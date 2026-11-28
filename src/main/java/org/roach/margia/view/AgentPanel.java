@@ -671,6 +671,42 @@ public class AgentPanel extends Pane {
         }
 
         void mouseScrolled(ScrollEvent e) {
+            boolean is3D = Options.getInstance().getUiOptions().isThreeDMode();
+            double step = e.getDeltaY() > 0 ? 15.0 : -15.0;
+
+            // If actively dragging a node in MOVE mode, scroll pushes/pulls it along
+            // depth
+            if (is3D && mode == EditMode.MOVE && movingComponent != null) {
+                Point3D worldDelta = cameraPivot.localToParent(new Point3D(0, 0, step)).subtract(
+                        cameraPivot.getTranslateX(), cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
+                var mcOpts = movingComponent.getOptions();
+                mcOpts.setLocked(false);
+                mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
+                movingComponent.updateLocation();
+                mcOpts.setLocked(true);
+                e.consume();
+                return;
+            }
+
+            // If Shift + Scroll in 3D mode with selected musicians, nudge all selected
+            // nodes along depth
+            if (is3D && e.isShiftDown() && !selectedMusicians.isEmpty()) {
+                Point3D worldDelta = cameraPivot.localToParent(new Point3D(0, 0, step)).subtract(
+                        cameraPivot.getTranslateX(), cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
+                for (var mc : musicianComponents.values()) {
+                    if (mc.isSelected()) {
+                        var mcOpts = mc.getOptions();
+                        mcOpts.setLocked(false);
+                        mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
+                        mc.updateLocation();
+                        mcOpts.setLocked(true);
+                    }
+                }
+                e.consume();
+                return;
+            }
+
+            // Otherwise zoom the camera
             double zoomFactor = e.getDeltaY() > 0 ? 0.9 : 1.1;
             double newZ = Math.clamp(camera.getTranslateZ() * zoomFactor, -3500.0, -150.0);
             camera.setTranslateZ(newZ);
@@ -872,9 +908,19 @@ public class AgentPanel extends Pane {
             } else if (mode == EditMode.MOVE && e.isPrimaryButtonDown() && movingComponent != null) {
                 var mcOpts = movingComponent.getOptions();
                 mcOpts.setLocked(false);
-                // Scale screen delta by camera distance and rotate into world space
-                double distanceScale = Math.abs(camera.getTranslateZ()) / 950.0;
-                Point3D worldDelta = cameraPivot.localToParent(dx * distanceScale, dy * distanceScale, 0);
+
+                double distanceScale = Math.abs(camera.getTranslateZ()) / DEFAULT_CAMERA_Z;
+                boolean moveAlongDepth = Options.getInstance().getUiOptions().isThreeDMode() && e.isShiftDown();
+
+                Point3D localDelta = moveAlongDepth ? new Point3D(0, 0, -dy * distanceScale) // Drag up = push deeper
+                                                                                             // (+Z), drag down = pull
+                                                                                             // closer (-Z)
+                        : new Point3D(dx * distanceScale, dy * distanceScale, 0);
+
+                // Rotate delta into world space (subtracting cameraPivot's pan translation)
+                Point3D worldDelta = cameraPivot.localToParent(localDelta).subtract(cameraPivot.getTranslateX(),
+                        cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
+
                 mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
                 movingComponent.updateLocation();
                 mcOpts.setLocked(true);
