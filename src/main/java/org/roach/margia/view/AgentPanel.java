@@ -909,17 +909,24 @@ public class AgentPanel extends Pane {
                 var mcOpts = movingComponent.getOptions();
                 mcOpts.setLocked(false);
 
-                double distanceScale = Math.abs(camera.getTranslateZ()) / DEFAULT_CAMERA_Z;
+                // Exact perspective pixel-to-world scale at the musician's actual depth
+                double h = backgroundCanvas.getHeight();
+                double fovRad = Math.toRadians(camera.getFieldOfView());
+                double focalLength = (h > 0) ? (h / 2.0) / Math.tan(fovRad / 2.0) : Math.abs(camera.getTranslateZ());
+                Point3D nodeInCam = camera.sceneToLocal(worldRoot.localToScene(movingComponent.getCenter()));
+                double distanceScale = (nodeInCam != null && nodeInCam.getZ() > camera.getNearClip())
+                        ? (nodeInCam.getZ() / focalLength)
+                        : (Math.abs(camera.getTranslateZ()) / DEFAULT_CAMERA_Z);
+
+                // True camera-aligned basis vectors in worldRoot space
+                Point3D camOrigin = worldRoot.sceneToLocal(camera.localToScene(Point3D.ZERO));
+                Point3D camRight = worldRoot.sceneToLocal(camera.localToScene(1, 0, 0)).subtract(camOrigin).normalize();
+                Point3D camDown = worldRoot.sceneToLocal(camera.localToScene(0, 1, 0)).subtract(camOrigin).normalize();
+                Point3D camFwd = worldRoot.sceneToLocal(camera.localToScene(0, 0, 1)).subtract(camOrigin).normalize();
+
                 boolean moveAlongDepth = Options.getInstance().getUiOptions().isThreeDMode() && e.isShiftDown();
-
-                Point3D localDelta = moveAlongDepth ? new Point3D(0, 0, -dy * distanceScale) // Drag up = push deeper
-                                                                                             // (+Z), drag down = pull
-                                                                                             // closer (-Z)
-                        : new Point3D(dx * distanceScale, dy * distanceScale, 0);
-
-                // Rotate delta into world space (subtracting cameraPivot's pan translation)
-                Point3D worldDelta = cameraPivot.localToParent(localDelta).subtract(cameraPivot.getTranslateX(),
-                        cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
+                Point3D worldDelta = moveAlongDepth ? camFwd.multiply(-dy * distanceScale)
+                        : camRight.multiply(dx * distanceScale).add(camDown.multiply(dy * distanceScale));
 
                 mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
                 movingComponent.updateLocation();
