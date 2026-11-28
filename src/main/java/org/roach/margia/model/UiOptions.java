@@ -28,6 +28,7 @@ public class UiOptions {
     private final IntegerProperty maxActiveRipples = new SimpleIntegerProperty(32);
     private final DoubleProperty rippleScreenFraction = new SimpleDoubleProperty(0.75);
     private final BooleanProperty threeDMode = new SimpleBooleanProperty(false);
+    private final BooleanProperty showGuidelines = new SimpleBooleanProperty(false);
 
     /**
      * property name of whether to show numbers
@@ -235,9 +236,9 @@ public class UiOptions {
         return this.rippleScreenFraction;
     }
 
-    // 2. Getter, Setter, and Property
     /**
-     * @return {@code true} if the visualization is in 3D mode, {@code false} for 2D mode
+     * @return {@code true} if the visualization is in 3D mode, {@code false} for 2D
+     *         mode
      */
     public boolean isThreeDMode() { return threeDMode.get(); }
 
@@ -259,9 +260,35 @@ public class UiOptions {
         return this.threeDMode;
     }
 
+    /**
+     * @return {@code true} if 3d guidelines are being shown
+     */
+    public boolean isShowGuidelines() { return showGuidelines.get(); }
+
+    /**
+     * @param showGuidelines {@code true} to enable showing 3D guidelines
+     */
+    public void setShowGuidelines(boolean showGuidelines) {
+        var oldMode = this.showGuidelines.get();
+        this.showGuidelines.set(showGuidelines);
+        if (oldMode != showGuidelines) {
+            Options.getInstance().setDirty();
+        }
+    }
+
+    /**
+     * @return JavaFX property for showing 3d guidelines
+     */
+    public BooleanProperty showGuidelinesProperty() {
+        return this.showGuidelines;
+    }
+
     @Override
     public int hashCode() {
-        return Objects.hash(edgeLength, gravity, musicianComponents, showNumbers, windSpeed);
+        return Objects.hash(Boolean.valueOf(animateBackground), backgroundColor.get(), edgeLength.get(),
+                Double.valueOf(gravity), maxActiveRipples.get(), musicianComponents, rippleExpansionSpeed.get(),
+                rippleScreenFraction.get(), showGuidelines.get(), showNumbers.get(), threeDMode.get(),
+                Double.valueOf(windSpeed));
     }
 
     @Override
@@ -273,9 +300,15 @@ public class UiOptions {
         if (getClass() != obj.getClass())
             return false;
         UiOptions other = (UiOptions) obj;
-        return edgeLength == other.edgeLength
+        return animateBackground == other.animateBackground && Objects.equals(backgroundColor, other.backgroundColor)
+                && edgeLength.get() == other.edgeLength.get()
                 && Double.doubleToLongBits(gravity) == Double.doubleToLongBits(other.gravity)
-                && Objects.equals(musicianComponents, other.musicianComponents) && showNumbers == other.showNumbers
+                && maxActiveRipples.get() == other.maxActiveRipples.get()
+                && Objects.equals(musicianComponents, other.musicianComponents)
+                && rippleExpansionSpeed.get() == other.rippleExpansionSpeed.get()
+                && rippleScreenFraction.get() == other.rippleScreenFraction.get()
+                && showGuidelines.get() == other.showGuidelines.get() && showNumbers.get() == other.showNumbers.get()
+                && threeDMode.get() == other.threeDMode.get()
                 && Double.doubleToLongBits(windSpeed) == Double.doubleToLongBits(other.windSpeed);
     }
 
@@ -322,6 +355,7 @@ public class UiOptions {
         this.maxActiveRipples.set(other.maxActiveRipples.get());
         this.rippleScreenFraction.set(other.rippleScreenFraction.get());
         this.threeDMode.set(other.threeDMode.get());
+        this.showGuidelines.set(other.showGuidelines.get());
     }
 
 }

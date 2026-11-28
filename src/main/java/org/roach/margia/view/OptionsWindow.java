@@ -292,6 +292,8 @@ class OptionsWindow extends BorderPane {
             uiPanel.edgeLength.getValueFactory().setValue(options.getUiOptions().getEdgeLength());
             uiPanel.windSpeed.getValueFactory().setValue(options.getUiOptions().getWindSpeed());
             uiPanel.animateBackground.setSelected(options.getUiOptions().isAnimateBackground());
+            uiPanel.threeDMode.setSelected(options.getUiOptions().isThreeDMode());
+            uiPanel.show3dGuidelines.setSelected(options.getUiOptions().isShowGuidelines());
             miscPanel.randomSeedSpinner.getValueFactory().setValue(options.getRandomSeed());
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
             midiPanel.sendMidiTimecode.setSelected(options.getMidiOptions().isSendingMidiTimecode());
@@ -303,6 +305,9 @@ class OptionsWindow extends BorderPane {
                     .setValue(options.getMidiOptions().getVerticalPanController());
             midiPanel.verticalPanWithRelativeLocations
                     .setSelected(options.getMidiOptions().isVerticalPanWithRelativeLocations());
+            midiPanel.sendDepthMessage.setSelected(options.getMidiOptions().isSendDepthMessage());
+            midiPanel.depthController.getValueFactory().setValue(options.getMidiOptions().getDepthController());
+            midiPanel.depthWithRelativeLocations.setSelected(options.getMidiOptions().isDepthWithRelativeLocations());
             globalMusicPanel.maxQueueSize.getValueFactory().setValue(options.getMusicOptions().getMaxQueueSize());
             initDefaultOptionsNode();
         });

@@ -34,6 +34,8 @@ public class UiOptionsPanel extends VBox {
     Spinner<Double> rippleScreenFraction;
     @FXML
     CheckBox threeDMode;
+    @FXML
+    CheckBox show3dGuidelines;
 
     /**
      * constructor
@@ -65,6 +67,7 @@ public class UiOptionsPanel extends VBox {
         maxActiveRipples.getValueFactory().setValue(uiOptions.getMaxActiveRipples());
         rippleScreenFraction.getValueFactory().setValue(uiOptions.getRippleScreenFraction());
         threeDMode.setSelected(uiOptions.isThreeDMode());
+        show3dGuidelines.setSelected(uiOptions.isShowGuidelines());
 
         // Attach change listeners
         gravity.valueProperty().addListener((_, _, newVal) -> {
@@ -112,8 +115,9 @@ public class UiOptionsPanel extends VBox {
                 uiOptions.setBackgroundColor(newVal);
             }
         });
-        
+
         threeDMode.selectedProperty().addListener((_, _, newVal) -> uiOptions.setThreeDMode(newVal));
+        show3dGuidelines.selectedProperty().addListener((_, _, newVal) -> uiOptions.setShowGuidelines(newVal));
     }
 
     @Override

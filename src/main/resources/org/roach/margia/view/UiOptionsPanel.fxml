@@ -144,11 +144,19 @@
 			</tooltip>
 		</ColorPicker>
 		
-		<!-- Row 8: 3D mode -->
+		<!-- Row 9: 3D mode -->
 		<CheckBox fx:id="threeDMode" text="3D mode"
             GridPane.columnIndex="1" GridPane.rowIndex="9">
             <tooltip>
                 <Tooltip text="3D mode" />
+            </tooltip>
+        </CheckBox>
+		
+		<!-- Row 10: 3D guidelines -->
+		<CheckBox fx:id="show3dGuidelines" text="Show 3d Guidelines"
+            GridPane.columnIndex="1" GridPane.rowIndex="10">
+            <tooltip>
+                <Tooltip text="Show 3d guidelines" />
             </tooltip>
         </CheckBox>
 	</GridPane>

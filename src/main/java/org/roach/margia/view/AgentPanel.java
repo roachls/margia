@@ -190,7 +190,7 @@ public class AgentPanel extends Pane {
         setFocusTraversable(true);
 
         buildBoundsGuide();
-        worldRoot.getChildren().addAll(edgeLayer, boundsGuideLayer, nodeLayer);
+        worldRoot.getChildren().addAll(boundsGuideLayer, edgeLayer, nodeLayer);
 
         // Lighting for 3D spheres and edges
         AmbientLight ambientLight = new AmbientLight(Color.color(0.32, 0.34, 0.40));
@@ -260,7 +260,8 @@ public class AgentPanel extends Pane {
 
         boundsGuideLayer.getChildren().addAll(cage, floorGrid);
         boundsGuideLayer.setMouseTransparent(true);
-        boundsGuideLayer.visibleProperty().bind(Options.getInstance().getUiOptions().threeDModeProperty());
+        var uiOpts = Options.getInstance().getUiOptions();
+        boundsGuideLayer.visibleProperty().bind(uiOpts.threeDModeProperty().and(uiOpts.showGuidelinesProperty()));
     }
 
     void init() {
