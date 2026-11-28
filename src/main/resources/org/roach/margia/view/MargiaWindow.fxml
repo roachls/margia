@@ -9,6 +9,7 @@
 <?import javafx.scene.control.MenuItem?>
 <?import javafx.scene.control.Separator?>
 <?import javafx.scene.control.SeparatorMenuItem?>
+<?import javafx.scene.control.SplitPane?>
 <?import javafx.scene.control.ToggleButton?>
 <?import javafx.scene.control.ToggleGroup?>
 <?import javafx.scene.control.ToolBar?>
@@ -173,6 +174,13 @@
 		</VBox>
 	</top>
 	<center>
-		<AgentPanel fx:id="agentPanel" minWidth="0" minHeight="0" />
+		<SplitPane fx:id="mainSplitPane" orientation="HORIZONTAL">
+			<items>
+				<AgentPanel fx:id="agentPanel" minWidth="200"
+					minHeight="0" />
+				<!-- OptionsSidebar gets added/removed here dynamically -->
+			</items>
+		</SplitPane>
 	</center>
+
 </BorderPane>

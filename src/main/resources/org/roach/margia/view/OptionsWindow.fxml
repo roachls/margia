@@ -1,56 +1,89 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
-<?import javafx.scene.control.TreeItem?>
-<?import javafx.scene.control.TreeView?>
+<?import javafx.scene.control.ScrollPane?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
 <?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Priority?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
 <?import org.roach.margia.view.MidiPanel?>
 <?import org.roach.margia.view.MiscPanel?>
 <?import org.roach.margia.view.MusicPanel?>
 <?import org.roach.margia.view.UiOptionsPanel?>
 
-<BorderPane fx:id="borderPane" stylesheets="@options.css"
-            xmlns="http://javafx.com" xmlns:fx="http://javafx.com">
-    <fx:define>
-        <StackPane fx:id="warningPanel">
-            <Label text="All selected objects must be of same type" styleClass="section-title" />
-        </StackPane>
-    </fx:define>
-    <left>
-        <TreeView fx:id="tree" prefWidth="180.0" showRoot="false" styleClass="options-tree">
-            <root>
-                <TreeItem fx:id="root" value="root">
-                    <children>
-                        <TreeItem>
-                            <value>
-                                <UiOptionsPanel fx:id="uiPanel" />
-                            </value>
-                        </TreeItem>
-                        <TreeItem>
-                            <value>
-                                <MidiPanel fx:id="midiPanel" />
-                            </value>
-                        </TreeItem>
-                        <TreeItem>
-                            <value>
-                                <MiscPanel fx:id="miscPanel" />
-                            </value>
-                        </TreeItem>
-                        <TreeItem>
-                            <value>
-                                <MusicPanel fx:id="globalMusicPanel" />
-                            </value>
-                        </TreeItem>
-                        <TreeItem fx:id="defaultOptionsNode" />
-                        <TreeItem fx:id="musiciansNode" value="Musicians" expanded="true" />
-                        <TreeItem fx:id="musiciansNode" value="Musicians" expanded="true" />
-                    </children>
-                </TreeItem>
-            </root>
-        </TreeView>
-    </left>
+<fx:root type="javafx.scene.layout.BorderPane" fx:id="borderPane"
+         stylesheets="@options.css" prefWidth="340.0" minWidth="240.0"
+         xmlns="http://javafx.com" xmlns:fx="http://javafx.com">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="8.0" styleClass="sidebar-header">
+            <padding>
+                <Insets top="4.0" right="8.0" bottom="4.0" left="8.0" />
+            </padding>
+            <Label text="Options" styleClass="section-title" />
+            <Region HBox.hgrow="ALWAYS" />
+            <Button fx:id="collapseBtn" text="Hide »" focusTraversable="false" onAction="#onCollapseClicked" />
+        </HBox>
+    </top>
     <center>
-        <fx:reference source="uiPanel" />
+        <TabPane fx:id="categoryTabs" tabClosingPolicy="UNAVAILABLE">
+            <tabs>
+                <Tab fx:id="musicianTab" text="Musician">
+                    <content>
+                        <VBox spacing="6.0">
+                            <padding>
+                                <Insets top="6.0" right="6.0" bottom="6.0" left="6.0" />
+                            </padding>
+                            <HBox alignment="CENTER_LEFT" spacing="6.0">
+                                <ComboBox fx:id="musicianSelector" maxWidth="1.7976931348623157E308" HBox.hgrow="ALWAYS" />
+                                <Button fx:id="defaultsBtn" text="Defaults" focusTraversable="false" onAction="#onDefaultsClicked" />
+                            </HBox>
+                            <ScrollPane fx:id="musicianScrollPane" fitToWidth="true" VBox.vgrow="ALWAYS" />
+                        </VBox>
+                    </content>
+                </Tab>
+                <Tab fx:id="uiTab" text="UI">
+                    <content>
+                        <ScrollPane fitToWidth="true">
+                            <content>
+                                <UiOptionsPanel fx:id="uiPanel" />
+                            </content>
+                        </ScrollPane>
+                    </content>
+                </Tab>
+                <Tab fx:id="musicTab" text="Music">
+                    <content>
+                        <ScrollPane fitToWidth="true">
+                            <content>
+                                <MusicPanel fx:id="globalMusicPanel" />
+                            </content>
+                        </ScrollPane>
+                    </content>
+                </Tab>
+                <Tab fx:id="midiTab" text="MIDI">
+                    <content>
+                        <ScrollPane fitToWidth="true">
+                            <content>
+                                <MidiPanel fx:id="midiPanel" />
+                            </content>
+                        </ScrollPane>
+                    </content>
+                </Tab>
+                <Tab fx:id="miscTab" text="Misc">
+                    <content>
+                        <ScrollPane fitToWidth="true">
+                            <content>
+                                <MiscPanel fx:id="miscPanel" />
+                            </content>
+                        </ScrollPane>
+                    </content>
+                </Tab>
+            </tabs>
+        </TabPane>
     </center>
-</BorderPane>
+</fx:root>
