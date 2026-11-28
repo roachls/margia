@@ -2,7 +2,6 @@ package org.roach.margia.view;
 
 import java.io.IOException;
 
-import org.roach.margia.model.MidiOptions;
 import org.roach.margia.storage.Options;
 
 import javafx.fxml.FXML;

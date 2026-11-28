@@ -231,9 +231,15 @@ public class MidiOptions {
     public void setExternalTimingDevice(String externalTimingDevice) {
         this.externalTimingDevice = externalTimingDevice;
     }
-    
+
+    /**
+     * @return {@code true} if sending of depth CC is enabled
+     */
     public boolean isSendDepthMessage() { return sendDepthMessage; }
 
+    /**
+     * @param sendDepthMessage enable sending of depth CC
+     */
     public void setSendDepthMessage(boolean sendDepthMessage) {
         var oldVal = this.sendDepthMessage;
         this.sendDepthMessage = sendDepthMessage;
@@ -242,8 +248,20 @@ public class MidiOptions {
         }
     }
 
+    /**
+     * @return if {@code true}, the depth CC will be relative to all musicians;
+     *         i.e., the farthest musician will be 0, and the closest will be 127.
+     *         If {@code false}, it will be relative to the entire z-space.
+     */
     public boolean isDepthWithRelativeLocations() { return depthWithRelativeLocations; }
 
+    /**
+     * @param depthWithRelativeLocations if {@code true}, the depth CC will be
+     *                                   relative to all musicians; i.e., the
+     *                                   farthest musician will be 0, and the
+     *                                   closest will be 127. If {@code false}, it
+     *                                   will be relative to the entire z-space.
+     */
     public void setDepthWithRelativeLocations(boolean depthWithRelativeLocations) {
         var oldVal = this.depthWithRelativeLocations;
         this.depthWithRelativeLocations = depthWithRelativeLocations;
@@ -252,8 +270,14 @@ public class MidiOptions {
         }
     }
 
+    /**
+     * @return the currently-assigned MIDI CC for depth
+     */
     public int getDepthController() { return depthController; }
 
+    /**
+     * @param depthController MIDI CC to assign for depth
+     */
     public void setDepthController(int depthController) {
         var oldVal = this.depthController;
         this.depthController = RangeCheck.check("Depth MIDI controller", depthController, 0, 127);

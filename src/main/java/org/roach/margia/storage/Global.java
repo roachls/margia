@@ -21,6 +21,7 @@ public class Global {
     private static final AtomicReference<Double> maxComponentY = new AtomicReference<>(0d);
     private static double minComponentZ;
     private static double maxComponentZ;
+
     /**
      * @return the minimum component x
      */
@@ -69,10 +70,26 @@ public class Global {
         maxComponentY.set(max);
     }
 
+    /**
+     * @return the minimum z-coordinate of any component
+     */
     public static double getMinComponentZ() { return minComponentZ; }
+
+    /**
+     * @param minComponentZ the minimum z-coordinate of any component
+     */
     public static void setMinComponentZ(double minComponentZ) { Global.minComponentZ = minComponentZ; }
+
+    /**
+     * @return the maximum z-coordinate of any component
+     */
     public static double getMaxComponentZ() { return maxComponentZ; }
+
+    /**
+     * @param maxComponentZ the maximum z-coordinate of any component
+     */
     public static void setMaxComponentZ(double maxComponentZ) { Global.maxComponentZ = maxComponentZ; }
+
     /**
      * @return width of screen (actually {@link AgentPanel})
      */
