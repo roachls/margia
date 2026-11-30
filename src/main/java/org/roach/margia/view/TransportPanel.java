@@ -108,6 +108,7 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
             case Transport.BEAT_PROPERTY -> beat.setText(String.format("%01d", (int) evt.getNewValue()));
             case Transport.CLOCK_PULSE_PROPERTY -> clockPulse.setText(String.format("%02d", (int) evt.getNewValue()));
             case Transport.TICK_PROPERTY -> tick.setText(String.format(" (%03d)", (long) evt.getNewValue()));
+            case Transport.RUNNING_PROPERTY -> startBtn.setGraphic((boolean) evt.getNewValue() ? pauseIcon : startIcon);
             default -> {
                 // do nothing
             }
