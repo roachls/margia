@@ -11,6 +11,11 @@ import org.roach.margia.controller.Musician;
 public record NoteRange(int low, int high) {
 
     /**
+     * Standard 1-octave drum pad range (C1–B1)
+     */
+    public static final NoteRange DRUMPAD = new NoteRange(Octave.O1);
+
+    /**
      * @param low  low note
      * @param high high note
      * @throws IllegalArgumentException if low or high are outside of the range
@@ -22,7 +27,7 @@ public record NoteRange(int low, int high) {
         if (high < 0 || high > 127)
             throw new IllegalArgumentException("Range high must be between 0 and 127 inclusive");
         if (low > high)
-            throw new IllegalArgumentException("Range low must be less than range high");
+            throw new IllegalArgumentException("Range low must be less than or equal to range high");
     }
 
     /**
@@ -31,7 +36,7 @@ public record NoteRange(int low, int high) {
      * @param octave the octave
      */
     public NoteRange(Octave octave) {
-        this(octave.low, octave.high);
+        this(octave.getLow(), octave.getHigh());
     }
 
     /**
@@ -42,7 +47,7 @@ public record NoteRange(int low, int high) {
      * @param end   end {@link Octave}
      */
     public NoteRange(Octave start, Octave end) {
-        this(start.low, end.high);
+        this(start.getLow(), end.getHigh());
     }
 
     /**
@@ -54,13 +59,6 @@ public record NoteRange(int low, int high) {
     }
 
     /**
-     * @return the span from low to high
-     */
-    public int span() {
-        return high - low;
-    }
-
-    /**
      * @param newHigh the new high note
      * @return a new {@link NoteRange} with the given high note
      */
@@ -69,31 +67,50 @@ public record NoteRange(int low, int high) {
     }
 
     /**
+     * @return the span from low to high
+     */
+    public int span() {
+        return high - low;
+    }
+
+    /**
+     * @param note MIDI note number to test
+     * @return {@code true} if {@code note} is within {@code [low, high]}
+     */
+    public boolean contains(int note) {
+        return note >= low && note <= high;
+    }
+
+    /**
      * Moves the note by octaves until it is within range
      * 
      * @param originalNote the original note
-     * @return a note that is in the range of this {@link NoteRange}
+     * @return a note that is in the range of this {@link NoteRange}, or
+     *         {@link Note#REST} if input is a rest
      */
     public int adjustToRangeByOctaves(int originalNote) {
-        int nStart = originalNote;
-        if (nStart > high) {
-            while (nStart > high) {
-                nStart -= 12;
-            }
-        } else if (nStart < low) {
-            while (nStart < low) {
-                nStart += 12;
-            }
+        if (originalNote == Note.REST) {
+            return Note.REST;
         }
-        return nStart;
+        int nStart = originalNote;
+        while (nStart > high && nStart - 12 >= low) {
+            nStart -= 12;
+        }
+        while (nStart < low && nStart + 12 <= high) {
+            nStart += 12;
+        }
+        return Math.clamp(nStart, low, high);
     }
-
-    public static final NoteRange DRUMPAD = new NoteRange(Octave.O1);
 
     /**
      * @return a new {@link NoteRange} instance that is a copy of this one
      */
     public NoteRange copy() {
         return new NoteRange(low, high);
+    }
+
+    @Override
+    public String toString() {
+        return "NoteRange[%s - %s]".formatted(Note.getNoteName(low), Note.getNoteName(high));
     }
 }

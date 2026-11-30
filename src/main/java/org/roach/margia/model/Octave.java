@@ -1,68 +1,97 @@
 package org.roach.margia.model;
 
-import static org.roach.margia.model.Note.*;
+import java.util.Optional;
 
 /**
  * Convenience enumeration of MIDI notes as octaves. Because O8 is incomplete
- * (only 7 notes), it is not included. All octaves are from C to B
+ * (only 8 notes, C8–G8), it is not included. All octaves span from C to B.
  */
 public enum Octave {
     /**
-     * -2 octave
+     * -2 octave (MIDI notes 0–11)
      */
-    O_NEG2(C_N2, B_N2),
+    O_NEG2(-2),
     /**
-     * -1 octave
+     * -1 octave (MIDI notes 12–23)
      */
-    O_NEG1(C_N1, B_N1),
+    O_NEG1(-1),
     /**
-    * 
-    */
-    O0(C0, B0),
-    /**
-    * 
-    */
-    O1(C1, B1),
-    /**
-    * 
-    */
-    O2(C2, B2),
-    /**
-    * 
-    */
-    O3(C3, B3),
-    /**
-    * 
-    */
-    O4(C4, B4),
-    /**
-    * 
-    */
-    O5(C5, B5),
-    /**
-    * 
-    */
-    O6(C6, B6),
-    /**
-     * 
+     * Octave 0 (MIDI notes 24–35)
      */
-    O7(C7, B7);
+    O0(0),
+    /**
+     * Octave 1 (MIDI notes 36–47)
+     */
+    O1(1),
+    /**
+     * Octave 2 (MIDI notes 48–59)
+     */
+    O2(2),
+    /**
+     * Octave 3 (MIDI notes 60–71, middle C octave)
+     */
+    O3(3),
+    /**
+     * Octave 4 (MIDI notes 72–83)
+     */
+    O4(4),
+    /**
+     * Octave 5 (MIDI notes 84–95)
+     */
+    O5(5),
+    /**
+     * Octave 6 (MIDI notes 96–107)
+     */
+    O6(6),
+    /**
+     * Octave 7 (MIDI notes 108–119)
+     */
+    O7(7);
 
-    final int low;
-    final int high;
+    private final int octaveNumber;
+    private final int low;
+    private final int high;
 
-    private Octave(int low, int high) {
-        this.low = low;
-        this.high = high;
+    Octave(int octaveNumber) {
+        this.octaveNumber = octaveNumber;
+        this.low = (octaveNumber + 2) * 12;
+        this.high = this.low + 11;
     }
 
     /**
-     * @return lowest note in the octave
+     * @return the numeric octave index (-2 through 7)
+     */
+    public int getOctaveNumber() { return octaveNumber; }
+
+    /**
+     * @return lowest MIDI note number in the octave (C)
      */
     public int getLow() { return low; }
 
     /**
-     * @return highest note in the octave
+     * @return highest MIDI note number in the octave (B)
      */
     public int getHigh() { return high; }
+
+    /**
+     * @param noteNumber MIDI note number to test
+     * @return {@code true} if {@code noteNumber} lies within {@code [low, high]}
+     */
+    public boolean contains(int noteNumber) {
+        return noteNumber >= low && noteNumber <= high;
+    }
+
+    /**
+     * @param noteNumber MIDI note number (0–119)
+     * @return the {@link Octave} containing the note, or empty if out of range
+     *         (e.g., {@link Note#REST} or octave 8)
+     */
+    public static Optional<Octave> forNote(int noteNumber) {
+        for (Octave octave : values()) {
+            if (octave.contains(noteNumber)) {
+                return Optional.of(octave);
+            }
+        }
+        return Optional.empty();
+    }
 }

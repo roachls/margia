@@ -2,7 +2,7 @@ package org.roach.margia.model;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 @SuppressWarnings("javadoc")
 public class Note {
@@ -202,140 +202,79 @@ public class Note {
     public static final int FS8 = 126;
     public static final int G8 = 127;
 
+    private static final String[] PITCH_NAMES = { "C", "C#/D♭", "D", "D#/E♭", "E", "F", "F#/G♭", "G", "G#/A♭", "A",
+            "A#/B♭", "B" };
+
     protected static final Map<Integer, String> NOTE_NAMES = new LinkedHashMap<>();
-    protected static final Map<String, Integer> NOTE_NUMBERS;
+    protected static final Map<String, Integer> NOTE_NUMBERS = new LinkedHashMap<>();
+    private static final java.util.regex.Pattern NOTE_PATTERN = Pattern
+            .compile("^([A-Ga-g])([#b♭]?)\\s*(-[12]|[0-8])$");
 
+    private static final Map<String, Integer> PITCH_OFFSETS = Map.ofEntries(Map.entry("C", 0), Map.entry("C#", 1),
+            Map.entry("DB", 1), Map.entry("D♭", 1), Map.entry("D", 2), Map.entry("D#", 3), Map.entry("EB", 3),
+            Map.entry("E♭", 3), Map.entry("E", 4), Map.entry("F", 5), Map.entry("F#", 6), Map.entry("GB", 6),
+            Map.entry("G♭", 6), Map.entry("G", 7), Map.entry("G#", 8), Map.entry("AB", 8), Map.entry("A♭", 8),
+            Map.entry("A", 9), Map.entry("A#", 10), Map.entry("BB", 10), Map.entry("B♭", 10), Map.entry("B", 11));
     static {
-        NOTE_NAMES.put(C_N2, "C-2");
-        NOTE_NAMES.put(CS_N2, "C#/D♭-2");
-        NOTE_NAMES.put(D_N2, "D-2");
-        NOTE_NAMES.put(DS_N2, "D#/E♭-2");
-        NOTE_NAMES.put(E_N2, "E-2");
-        NOTE_NAMES.put(F_N2, "F-2");
-        NOTE_NAMES.put(FS_N2, "F#/G♭-2");
-        NOTE_NAMES.put(G_N2, "G-2");
-        NOTE_NAMES.put(GS_N2, "G#/A♭-2");
-        NOTE_NAMES.put(A_N2, "A-2");
-        NOTE_NAMES.put(AS_N2, "A#/B♭-2");
-        NOTE_NAMES.put(B_N2, "B-2");
-        NOTE_NAMES.put(C_N1, "C-1");
-        NOTE_NAMES.put(CS_N1, "C#/D♭-1");
-        NOTE_NAMES.put(D_N1, "D-1");
-        NOTE_NAMES.put(DS_N1, "D#/E♭-1");
-        NOTE_NAMES.put(E_N1, "E-1");
-        NOTE_NAMES.put(F_N1, "F-1");
-        NOTE_NAMES.put(FS_N1, "F#/G♭-1");
-        NOTE_NAMES.put(G_N1, "G-1");
-        NOTE_NAMES.put(GS_N1, "G#/A♭-1");
-        NOTE_NAMES.put(A_N1, "A-1");
-        NOTE_NAMES.put(AS_N1, "A#/B♭-1");
-        NOTE_NAMES.put(B_N1, "B-1");
-        NOTE_NAMES.put(C0, "C 0");
-        NOTE_NAMES.put(CS0, "C#/D♭ 0");
-        NOTE_NAMES.put(D0, "D 0");
-        NOTE_NAMES.put(DS0, "D#/E♭ 0");
-        NOTE_NAMES.put(E0, "E 0");
-        NOTE_NAMES.put(F0, "F 0");
-        NOTE_NAMES.put(FS0, "F#/G♭ 0");
-        NOTE_NAMES.put(G0, "G 0");
-        NOTE_NAMES.put(GS0, "G#/A♭ 0");
-        NOTE_NAMES.put(A0, "A 0");
-        NOTE_NAMES.put(AS0, "A#/B♭ 0");
-        NOTE_NAMES.put(B0, "B 0");
-        NOTE_NAMES.put(C1, "C 1");
-        NOTE_NAMES.put(CS1, "C#/D♭ 1");
-        NOTE_NAMES.put(D1, "D 1");
-        NOTE_NAMES.put(DS1, "D#/E♭ 1");
-        NOTE_NAMES.put(E1, "E 1");
-        NOTE_NAMES.put(F1, "F 1");
-        NOTE_NAMES.put(FS1, "F#/G♭ 1");
-        NOTE_NAMES.put(G1, "G 1");
-        NOTE_NAMES.put(GS1, "G#/A♭ 1");
-        NOTE_NAMES.put(A1, "A 1");
-        NOTE_NAMES.put(AS1, "A#/B♭ 1");
-        NOTE_NAMES.put(B1, "B 1");
-        NOTE_NAMES.put(C2, "C 2");
-        NOTE_NAMES.put(CS2, "C#/D♭ 2");
-        NOTE_NAMES.put(D2, "D 2");
-        NOTE_NAMES.put(DS2, "D#/E♭ 2");
-        NOTE_NAMES.put(E2, "E 2");
-        NOTE_NAMES.put(F2, "F 2");
-        NOTE_NAMES.put(FS2, "F#/G♭ 2");
-        NOTE_NAMES.put(G2, "G 2");
-        NOTE_NAMES.put(GS2, "G#/A♭ 2");
-        NOTE_NAMES.put(A2, "A 2");
-        NOTE_NAMES.put(AS2, "A#/B♭ 2");
-        NOTE_NAMES.put(B2, "B 2");
-        NOTE_NAMES.put(C3, "C 3");
-        NOTE_NAMES.put(CS3, "C#/D♭ 3");
-        NOTE_NAMES.put(D3, "D 3");
-        NOTE_NAMES.put(DS3, "D#/E♭ 3");
-        NOTE_NAMES.put(E3, "E 3");
-        NOTE_NAMES.put(F3, "F 3");
-        NOTE_NAMES.put(FS3, "F#/G♭ 3");
-        NOTE_NAMES.put(G3, "G 3");
-        NOTE_NAMES.put(GS3, "G#/A♭ 3");
-        NOTE_NAMES.put(A3, "A 3");
-        NOTE_NAMES.put(AS3, "A#/B♭ 3");
-        NOTE_NAMES.put(B3, "B 3");
-        NOTE_NAMES.put(C4, "C 4");
-        NOTE_NAMES.put(CS4, "C#/D♭ 4");
-        NOTE_NAMES.put(D4, "D 4");
-        NOTE_NAMES.put(DS4, "D#/E♭ 4");
-        NOTE_NAMES.put(E4, "E 4");
-        NOTE_NAMES.put(F4, "F 4");
-        NOTE_NAMES.put(FS4, "F#/G♭ 4");
-        NOTE_NAMES.put(G4, "G 4");
-        NOTE_NAMES.put(GS4, "G#/A♭ 4");
-        NOTE_NAMES.put(A4, "A 4");
-        NOTE_NAMES.put(AS4, "A#/B♭ 4");
-        NOTE_NAMES.put(B4, "B 4");
-        NOTE_NAMES.put(C5, "C 5");
-        NOTE_NAMES.put(CS5, "C#/D♭ 5");
-        NOTE_NAMES.put(D5, "D 5");
-        NOTE_NAMES.put(DS5, "D#/E♭ 5");
-        NOTE_NAMES.put(E5, "E 5");
-        NOTE_NAMES.put(F5, "F 5");
-        NOTE_NAMES.put(FS5, "F#/G♭ 5");
-        NOTE_NAMES.put(G5, "G 5");
-        NOTE_NAMES.put(GS5, "G#/A♭ 5");
-        NOTE_NAMES.put(A5, "A 5");
-        NOTE_NAMES.put(AS5, "A#/B♭ 5");
-        NOTE_NAMES.put(B5, "B 5");
-        NOTE_NAMES.put(C6, "C 6");
-        NOTE_NAMES.put(CS6, "C#/D♭ 6");
-        NOTE_NAMES.put(D6, "D 6");
-        NOTE_NAMES.put(DS6, "D#/E♭ 6");
-        NOTE_NAMES.put(E6, "E 6");
-        NOTE_NAMES.put(F6, "F 6");
-        NOTE_NAMES.put(FS6, "F#/G♭ 6");
-        NOTE_NAMES.put(G6, "G 6");
-        NOTE_NAMES.put(GS6, "G#/A♭ 6");
-        NOTE_NAMES.put(A6, "A 6");
-        NOTE_NAMES.put(AS6, "A#/B♭ 6");
-        NOTE_NAMES.put(B6, "B 6");
-        NOTE_NAMES.put(C7, "C 7");
-        NOTE_NAMES.put(CS7, "C#/D♭ 7");
-        NOTE_NAMES.put(D7, "D 7");
-        NOTE_NAMES.put(DS7, "D#/E♭ 7");
-        NOTE_NAMES.put(E7, "E 7");
-        NOTE_NAMES.put(F7, "F 7");
-        NOTE_NAMES.put(FS7, "F#/G♭ 7");
-        NOTE_NAMES.put(G7, "G 7");
-        NOTE_NAMES.put(GS7, "G#/A♭ 7");
-        NOTE_NAMES.put(A7, "A 7");
-        NOTE_NAMES.put(AS7, "A#/B♭ 7");
-        NOTE_NAMES.put(B7, "B 7");
-        NOTE_NAMES.put(C8, "C 8");
-        NOTE_NAMES.put(CS8, "C#/D♭ 8");
-        NOTE_NAMES.put(D8, "D 8");
-        NOTE_NAMES.put(DS8, "D#/E♭ 8");
-        NOTE_NAMES.put(E8, "E 8");
-        NOTE_NAMES.put(F8, "F 8");
-        NOTE_NAMES.put(FS8, "F#/G♭ 8");
-        NOTE_NAMES.put(G8, "G 8");
+        for (int note = 0; note <= 127; note++) {
+            int pitchClass = note % 12;
+            int octave = (note / 12) - 2;
+            String separator = octave < 0 ? "" : " ";
+            String name = PITCH_NAMES[pitchClass] + separator + octave;
 
-        NOTE_NUMBERS = NOTE_NAMES.entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey, (_, k2) -> k2, LinkedHashMap::new));
+            NOTE_NAMES.put(note, name);
+            NOTE_NUMBERS.put(name, note);
+        }
+    }
+
+    /**
+     * @param noteNumber MIDI note number (0–127) or {@link #REST} (-1)
+     * @return human-readable note name, or "Rest" for {@link #REST}
+     */
+    public static String getNoteName(int noteNumber) {
+        if (noteNumber == REST) {
+            return "Rest";
+        }
+        return NOTE_NAMES.getOrDefault(noteNumber, String.valueOf(noteNumber));
+    }
+
+    /**
+     * Parses a note name into a MIDI note number (0–127). Supports display format
+     * (e.g., "C 3", "C#/D♭ 4", "C-2") as well as shorthand formats (e.g., "C#3",
+     * "Db3", "bb-1", "F# 4").
+     *
+     * @param noteName note name string
+     * @return MIDI note number (0–127), or {@link #REST} (-1) if invalid or "Rest"
+     */
+    public static int getNoteNumber(String noteName) {
+        if (noteName == null || noteName.isBlank() || "Rest".equalsIgnoreCase(noteName.trim())) {
+            return REST;
+        }
+        String trimmed = noteName.trim();
+
+        // 1. Exact match against canonical display names (e.g., "C 3", "C#/D♭ 4",
+        // "C-2")
+        Integer exact = NOTE_NUMBERS.get(trimmed);
+        if (exact != null) {
+            return exact;
+        }
+
+        // 2. Flexible shorthand match (e.g., "C#3", "Db3", "c 3", "Bb-1")
+        var matcher = NOTE_PATTERN.matcher(trimmed);
+        if (matcher.matches()) {
+            String letter = matcher.group(1).toUpperCase();
+            String accidental = matcher.group(2).toUpperCase();
+            int octave = Integer.parseInt(matcher.group(3));
+
+            Integer pitchOffset = PITCH_OFFSETS.get(letter + accidental);
+            if (pitchOffset != null) {
+                int midiNote = (octave + 2) * 12 + pitchOffset;
+                if (midiNote >= 0 && midiNote <= 127) {
+                    return midiNote;
+                }
+            }
+        }
+
+        return REST;
     }
 }

@@ -11,6 +11,7 @@ import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 /**
  * Panel for choosing musician musical options
@@ -207,6 +208,57 @@ public class MusicianMusicalOptionsPanel extends VBox {
         availableDevices.add("");
         availableDevices.addAll(MidiController.getInstance().getAvailableOutputDevices());
         device.getItems().addAll(availableDevices);
+
+        StringConverter<Integer> noteConverter = createNoteStringConverter();
+        if (rangeLow.getValueFactory() instanceof SpinnerValueFactory.IntegerSpinnerValueFactory lowFactory
+                && rangeHi.getValueFactory() instanceof SpinnerValueFactory.IntegerSpinnerValueFactory highFactory) {
+            lowFactory.setConverter(noteConverter);
+            highFactory.setConverter(noteConverter);
+
+            // Prevent low > high and high < low directly in the UI spinners
+            lowFactory.maxProperty().bind(rangeHi.valueProperty());
+            highFactory.minProperty().bind(rangeLow.valueProperty());
+        }
+    }
+
+    private static StringConverter<Integer> createNoteStringConverter() {
+        return new StringConverter<>() {
+            @Override
+            public String toString(Integer noteNumber) {
+                if (noteNumber == null) {
+                    return "";
+                }
+                return noteNumber + " (" + Note.getNoteName(noteNumber) + ")";
+            }
+
+            @Override
+            public Integer fromString(String text) {
+                if (text == null || text.isBlank()) {
+                    return null;
+                }
+                String trimmed = text.trim();
+
+                // 1. Handle formatted strings like "60 (C 3)" or "0 (C-2)"
+                int parenIndex = trimmed.indexOf('(');
+                if (parenIndex > 0) {
+                    trimmed = trimmed.substring(0, parenIndex).trim();
+                }
+
+                // 2. Check numeric MIDI value (0-127)
+                try {
+                    int numeric = Integer.parseInt(trimmed);
+                    if (numeric >= 0 && numeric <= 127) {
+                        return numeric;
+                    }
+                } catch (NumberFormatException _) {
+                    // Not a number; fall through to note name lookup
+                }
+
+                // 3. Check note name match (e.g., "C 3", "C#/D♭ 4", "C-2")
+                int byName = Note.getNoteNumber(trimmed);
+                return byName != Note.REST ? byName : null;
+            }
+        };
     }
 
     @Override
