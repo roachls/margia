@@ -9,6 +9,8 @@ import org.roach.margia.util.RangeCheck;
 import org.roach.margia.view.ChangeEmitter;
 import org.roach.margia.view.ChangeEmitter.ChangeSource;
 
+import javafx.beans.property.*;
+
 /**
  * MIDI-related options
  * 
@@ -28,7 +30,7 @@ public class MidiOptions {
      */
     public static final int DEFAULT_VERTICAL_PAN_CONTROLLER = 78;
 
-    private boolean usingExternalMidi;
+    private final BooleanProperty usingExternalMidi = new SimpleBooleanProperty(false);
     private final Set<String> devicesToSendTiming = new HashSet<>();
     private boolean sendingMidiTimecode;
     private int tempoController;
@@ -38,12 +40,38 @@ public class MidiOptions {
     private boolean sendVerticalPanMessage = true;
     private int verticalPanController = DEFAULT_VERTICAL_PAN_CONTROLLER;
     private boolean verticalPanWithRelativeLocations = true;
-    private boolean usingExternalTiming;
-    private String externalTimingDevice;
+    private final BooleanProperty usingExternalTiming = new SimpleBooleanProperty(false);
+    private final StringProperty externalTimingDevice = new SimpleStringProperty();
     private boolean sendDepthMessage = false;
     private boolean depthWithRelativeLocations = true;
     private int depthController = 91;
     private final ChangeEmitter emitter = new ChangeEmitter();
+
+    /**
+     * constructor
+     */
+    public MidiOptions() {
+        // Automatically disable external timing if external MIDI is turned off
+        this.usingExternalMidi.addListener((_, _, isExternal) -> {
+            if (!isExternal) {
+                this.usingExternalTiming.set(false);
+                this.sendingMidiTimecode = false;
+            }
+        });
+
+        // Mark options dirty whether modified via setter or JavaFX binding
+        this.usingExternalTiming.addListener((_, oldVal, newVal) -> {
+            if (!Objects.equals(oldVal, newVal)) {
+                Options.getInstance().setDirty();
+            }
+        });
+
+        this.externalTimingDevice.addListener((_, oldVal, newVal) -> {
+            if (!Objects.equals(oldVal, newVal)) {
+                Options.getInstance().setDirty();
+            }
+        });
+    }
 
     /**
      * property fired when useExternalMidi changes
@@ -53,19 +81,26 @@ public class MidiOptions {
     /**
      * @return whether to use external MIDI devices
      */
-    public boolean isUsingExternalMidi() { return usingExternalMidi; }
+    public boolean isUsingExternalMidi() { return usingExternalMidi.get(); }
 
     /**
      * @param usingExternalMidi whether to use external MIDI devices
      */
     public void setUsingExternalMidi(boolean usingExternalMidi) {
-        var oldUsingExternalMidi = this.usingExternalMidi;
-        this.usingExternalMidi = usingExternalMidi;
-        if (oldUsingExternalMidi != this.usingExternalMidi) {
+        var oldUsingExternalMidi = this.usingExternalMidi.get();
+        this.usingExternalMidi.set(usingExternalMidi);
+        if (oldUsingExternalMidi != usingExternalMidi) {
             emitter.fireChangeEvent(EXTERNAL_MIDI_PROPERTY,
                     new ChangeSource(EXTERNAL_MIDI_PROPERTY, this.usingExternalMidi));
             Options.getInstance().setDirty();
         }
+    }
+
+    /**
+     * @return the JavaFX external MIDI property
+     */
+    public BooleanProperty usingExternalMidiProperty() {
+        return this.usingExternalMidi;
     }
 
     /**
@@ -78,6 +113,7 @@ public class MidiOptions {
      *                            timing
      */
     public void setDevicesToSendTiming(Set<String> devicesToSendTiming) {
+        this.devicesToSendTiming.clear();
         this.devicesToSendTiming.addAll(Objects.requireNonNull(devicesToSendTiming));
     }
 
@@ -90,7 +126,7 @@ public class MidiOptions {
      * @param sendingMidiTimecode the sendingMidiTimecode to set
      */
     public void setSendingMidiTimecode(boolean sendingMidiTimecode) {
-        if (!usingExternalMidi && sendingMidiTimecode)
+        if (!usingExternalMidi.get() && sendingMidiTimecode)
             return; // can't send timecodes if not using external MIDI
         var oldControlDawTiming = this.sendingMidiTimecode;
         this.sendingMidiTimecode = sendingMidiTimecode;
@@ -204,32 +240,43 @@ public class MidiOptions {
     /**
      * @return the usingExternalTiming
      */
-    public boolean isUsingExternalTiming() { return usingExternalMidi && usingExternalTiming; }
+    public boolean isUsingExternalTiming() { return usingExternalMidi.get() && usingExternalTiming.get(); }
 
     /**
      * @param usingExternalTiming the usingExternalTiming to set
      */
     public void setUsingExternalTiming(boolean usingExternalTiming) {
-        if (!usingExternalMidi && usingExternalTiming)
+        if (!usingExternalMidi.get() && usingExternalTiming) {
             return;
-        var oldUsingExternalTiming = this.usingExternalTiming;
-        this.usingExternalTiming = usingExternalTiming;
-        if (oldUsingExternalTiming != this.usingExternalTiming) {
-            Options.getInstance().setDirty();
         }
+        this.usingExternalTiming.set(usingExternalTiming);
+    }
+
+    /**
+     * @return the JavaFX external timing property
+     */
+    public BooleanProperty usingExternalTimingProperty() {
+        return this.usingExternalTiming;
     }
 
     /**
      * @return the device to receive timing from (if
      *         {@link #isUsingExternalTiming()} is {@code true}
      */
-    public String getExternalTimingDevice() { return externalTimingDevice; }
+    public String getExternalTimingDevice() { return externalTimingDevice.get(); }
 
     /**
      * @param externalTimingDevice the device to use for external timing
      */
     public void setExternalTimingDevice(String externalTimingDevice) {
-        this.externalTimingDevice = externalTimingDevice;
+        this.externalTimingDevice.set(externalTimingDevice);
+    }
+    
+    /**
+     * @return the JavaFX external timing device property
+     */
+    public StringProperty externalTimingDeviceProperty() {
+        return this.externalTimingDevice;
     }
 
     /**
@@ -334,7 +381,7 @@ public class MidiOptions {
      * @param other the other {@link MidiOptions}
      */
     public void copyFrom(MidiOptions other) {
-        this.usingExternalMidi = other.usingExternalMidi;
+        this.usingExternalMidi.set(other.usingExternalMidi.get());
         this.devicesToSendTiming.clear();
         this.devicesToSendTiming.addAll(other.devicesToSendTiming);
         this.sendingMidiTimecode = other.sendingMidiTimecode;
@@ -345,8 +392,8 @@ public class MidiOptions {
         this.sendVerticalPanMessage = other.sendVerticalPanMessage;
         this.verticalPanController = other.verticalPanController;
         this.verticalPanWithRelativeLocations = other.verticalPanWithRelativeLocations;
-        this.usingExternalTiming = other.usingExternalTiming;
-        this.externalTimingDevice = other.externalTimingDevice;
+        this.usingExternalTiming.set(other.usingExternalTiming.get());
+        this.externalTimingDevice.set(other.externalTimingDevice.get());
         this.sendDepthMessage = other.sendDepthMessage;
         this.depthController = other.depthController;
         this.depthWithRelativeLocations = other.depthWithRelativeLocations;

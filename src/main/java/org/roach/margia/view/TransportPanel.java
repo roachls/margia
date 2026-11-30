@@ -8,6 +8,7 @@ import org.roach.margia.controller.timing.TimingSource;
 import org.roach.margia.storage.Options;
 
 import javafx.application.Platform;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ObjectProperty;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -16,7 +17,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 
 /**
- * Swing UI for controlling / viewing the {@link Transport} and
+ * JavaFX UI for controlling / viewing the {@link Transport} and
  * {@link TimingSource}
  */
 public class TransportPanel extends HBox implements PropertyChangeListener {
@@ -38,7 +39,7 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
     private final Transport transport;
     private final ImageView startIcon;
     private final ImageView pauseIcon;
-    private ObjectProperty<Integer> tempoObjectProperty;
+    private final ObjectProperty<Integer> tempoObjectProperty;
 
     /**
      * @param timing    the {@link TimingSource}
@@ -66,13 +67,18 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
 
         startIcon = Icons.getButtonIcon(Icons.START);
         pauseIcon = Icons.getButtonIcon(Icons.PAUSE);
-        startBtn.setGraphic(startIcon);
+        startBtn.setGraphic(timing.isRunning() ? pauseIcon : startIcon);
         rewindBtn.setGraphic(Icons.getButtonIcon(Icons.REWIND));
 
-        boolean externalTiming = Options.getInstance().getMidiOptions().isUsingExternalTiming();
-        startBtn.setDisable(externalTiming);
-        rewindBtn.setDisable(externalTiming);
-        tempo.setDisable(externalTiming);
+        BooleanBinding externalTiming = Options.getInstance().getMidiOptions().usingExternalTimingProperty()
+                .and(Options.getInstance().getMidiOptions().usingExternalMidiProperty());
+
+        startBtn.disableProperty().bind(externalTiming);
+        rewindBtn.disableProperty().bind(externalTiming);
+        tempo.disableProperty().bind(externalTiming);
+
+        // Keep button icon in sync if switching clocks stops the transport
+        externalTiming.addListener((_, _, _) -> startBtn.setGraphic(timing.isRunning() ? pauseIcon : startIcon));
     }
 
     @FXML
@@ -108,12 +114,4 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
             }
         });
     }
-
-    void initFromOptions() {
-        boolean externalTiming = Options.getInstance().getMidiOptions().isUsingExternalTiming();
-        startBtn.setDisable(externalTiming);
-        rewindBtn.setDisable(externalTiming);
-        tempo.setDisable(externalTiming);
-    }
-
 }

@@ -70,6 +70,12 @@ public class JavaFxMain extends Application {
             DieRoller.reset();
         });
 
+        TimingSource internal = new InternalTimingSource(transport);
+        TimingSource external = new ExternalTimingSource(transport);
+        SwitchableTimingSource timingSource = new SwitchableTimingSource(internal, external);
+        timingSource.usingExternalTimingProperty().bind(
+                Options.getInstance().getMidiOptions().usingExternalTimingProperty()
+            );
         timing = Options.getInstance().getMidiOptions().isUsingExternalTiming()
                 ? new ExternalTimingSource(transport)
                 : new InternalTimingSource(transport);
