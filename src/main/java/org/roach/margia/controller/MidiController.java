@@ -5,7 +5,6 @@ import static javax.sound.midi.ShortMessage.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import javax.sound.midi.*;
@@ -37,34 +36,37 @@ public class MidiController implements ChangeListener {
      */
     private static final Set<String> EXCLUDED_OUTPUT_DEVICES = Set.of("CoolSoft MIDIMapper", "Real Time Sequencer",
             "Microsoft MIDI Mapper", "MidiView");
+
     /*
      * All devices that are available for output (by name), even if they aren't
      * being used
      */
-    private final Map<String, MidiDevice> outputDevices = new TreeMap<>();
+    private final Map<String, MidiDevice> outputDevices = new ConcurrentSkipListMap<>();
     /*
      * All devices that are available for input (by name), even if they aren't being
      * used
      */
-    private final Map<String, MidiDevice> inputDevices = new TreeMap<>();
+    private final Map<String, MidiDevice> inputDevices = new ConcurrentSkipListMap<>();
     /*
      * Devices that are actually being used for output will have their receivers
      * here by name
      */
-    private final Map<String, Receiver> outputReceivers = new TreeMap<>();
+    private final Map<String, Receiver> outputReceivers = new ConcurrentHashMap<>();
     /*
      * Devices that are actually being used for input will have their
      * ExternalReceivers here by name
      */
-    private final Map<String, ExternalReceiver> inputReceivers = new TreeMap<>();
+    private final Map<String, ExternalReceiver> inputReceivers = new ConcurrentHashMap<>();
+
     // one executor per available processor
     private final ScheduledExecutorService scheduledExecutor = Executors
             .newScheduledThreadPool(Runtime.getRuntime().availableProcessors(), new NamedThreadFactory("controller"));
     private final ExecutorService immediateExecutor = Executors.newVirtualThreadPerTaskExecutor();
-    private final Map<String, Map<Integer, List<Chord>>> chordsToPlayNextPerDevice = new HashMap<>();
+    private final Map<String, Map<Integer, List<Chord>>> chordsToPlayNextPerDevice = new ConcurrentHashMap<>();
     private final ShortMessage timingPulse;
-    private AtomicBoolean sending = new AtomicBoolean();
+    private final AtomicBoolean sending = new AtomicBoolean();
     private static MidiController instance;
+
     // @formatter:off
     private static final Map<Integer, String> MIDI_COMMANDS = Map.of(
             NOTE_OFF, "NOTE_OFF",
@@ -87,13 +89,13 @@ public class MidiController implements ChangeListener {
             Map.entry(STOP, "STOP"),
             Map.entry(ACTIVE_SENSING, "ACTIVE_SENSING"), 
             Map.entry(SYSTEM_RESET, "SYSTEM_RESET")
-            // @formatter:on
     );
+    // @formatter:on
 
     /**
      * @return the singleton MIDI controller
      */
-    public static MidiController getInstance() {
+    public static synchronized MidiController getInstance() {
         if (instance == null)
             instance = new MidiController();
         return instance;
@@ -110,28 +112,30 @@ public class MidiController implements ChangeListener {
     }
 
     /**
-     * Load/reload midi device from {@link Options#getMidiOptions()}
+     * Load/reload MIDI output devices from {@link Options#getMidiOptions()}
      */
-    @SuppressWarnings("java:S135")
-    public void scanForMidiOutputDevices() {
-        for (var outputDevice : outputDevices.values()) {
-            outputDevice.close();
+    public synchronized void scanForMidiOutputDevices() {
+        for (var receiver : outputReceivers.values()) {
+            receiver.close();
         }
-        this.outputDevices.clear();
         this.outputReceivers.clear();
 
-        // Get information about all available MIDI devices
-        List<MidiDevice.Info> infos = Arrays.stream(MidiSystem.getMidiDeviceInfo())
-                .filter(i -> !EXCLUDED_OUTPUT_DEVICES.contains(i.getName())).filter(i -> !(i instanceof Synthesizer))
-                .sorted((i1, i2) -> i1.getName().compareTo(i2.getName())).distinct().toList();
+        for (var outputDevice : outputDevices.values()) {
+            if (outputDevice.isOpen()) {
+                outputDevice.close();
+            }
+        }
+        this.outputDevices.clear();
 
-        // all devices actually being used in loaded options
-        Set<String> registeredOutputDevices = new HashSet<>(Options.getInstance().getMusicians().values().stream()
-                .map(mo -> mo.getDeviceName()).collect(Collectors.toSet()));
+        List<MidiDevice.Info> infos = Arrays.stream(MidiSystem.getMidiDeviceInfo())
+                .filter(i -> !EXCLUDED_OUTPUT_DEVICES.contains(i.getName()))
+                .sorted(Comparator.comparing(MidiDevice.Info::getName)).distinct().toList();
+
+        Set<String> registeredOutputDevices = Options.getInstance().getMusicians().values().stream()
+                .map(MusicianOptions::getDeviceName).filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
         registeredOutputDevices.addAll(Options.getInstance().getMidiOptions().getDevicesToSendTiming());
 
-        // Find an output device (e.g., a software synthesizer or a physical MIDI output
-        // port)
         for (var info : infos) {
             LOGGER.atTrace().log("Found '{}' ({}/{} {})", info.getName(), info.getDescription(), info.getVendor(),
                     info.getVersion());
@@ -144,78 +148,59 @@ public class MidiController implements ChangeListener {
                 LOGGER.atTrace().setCause(e).log();
                 continue;
             }
-            if (!device.isOpen()) {
-                try {
-                    device.open();
-                } catch (MidiUnavailableException e) {
-                    LOGGER.atError().setMessage("MIDI device {} unavailable").addArgument(info.getName()).log();
-                    LOGGER.atDebug().setCause(e).setMessage("{}").addArgument(info::getName).log();
-                    continue;
-                }
-                Receiver receiver = null;
-                try {
-                    receiver = device.getReceiver();
-                } catch (MidiUnavailableException _) {
-                    LOGGER.atDebug().setMessage("No receiver available for MIDI device {}").addArgument(info::getName)
-                            .log();
-                    continue;
-                }
-                // a device with no receiver is not an output device
-                if (receiver != null) {
-                    // always add devices to list of possible output devices
-                    outputDevices.put(info.getName(), device);
-                    LOGGER.atInfo().setMessage("Added potential MIDI output device: {}").addArgument(info::getName)
-                            .log();
-                    // only added receivers that are actually in use
-                    if (registeredOutputDevices.contains(info.getName())
-                            && !outputReceivers.containsKey(info.getName())) {
-                        outputReceivers.put(info.getName(), receiver);
-                        LOGGER.atInfo().setMessage("Registered '{}' as output device").addArgument(info::getName).log();
-                        if (inputReceivers.containsKey(info.getName())) {
-                            LOGGER.atError()
-                                    .setMessage("'{}' is being used for both input and output! Loopback will occur!")
-                                    .addArgument(info.getName()).log();
-                        }
-                    }
-                }
-            } else {
-                LOGGER.atWarn().setMessage("Device {} is already open").addArgument(info.getName()).log();
+
+            if (device instanceof Synthesizer || device.getMaxReceivers() == 0) {
+                continue;
+            }
+
+            MidiDevice previous = outputDevices.put(info.getName(), device);
+            if (previous != null && previous.isOpen()) {
+                previous.close();
+            }
+            LOGGER.atInfo().setMessage("Added potential MIDI output device: {}").addArgument(info::getName).log();
+
+            if (registeredOutputDevices.contains(info.getName()) && !outputReceivers.containsKey(info.getName())) {
+                tryToObtainReceiverForBus(info.getName());
             }
         }
 
         if (outputDevices.isEmpty()) {
             LOGGER.atError().log("No MIDI output devices found");
         }
-
     }
 
     /**
      * Scans for all available MIDI input devices
      */
-    @SuppressWarnings({ "java:S3776", "java:S135" })
-    public void scanForMidiInputDevices() {
+    public synchronized void scanForMidiInputDevices() {
+        var oldInputReceivers = new HashMap<>(this.inputReceivers);
+        for (var oldReceiver : oldInputReceivers.values()) {
+            oldReceiver.closeTransmitter();
+        }
+        this.inputReceivers.clear();
+
         for (var inputDevice : inputDevices.values()) {
-            inputDevice.close();
+            if (inputDevice.isOpen()) {
+                inputDevice.close();
+            }
         }
         this.inputDevices.clear();
-        // devices actually registered as inputs
+
         var registeredInputDevices = new HashSet<String>();
-        if (Options.getInstance().getMidiOptions().isUsingExternalTiming())
-            registeredInputDevices.add(Options.getInstance().getMidiOptions().getExternalTimingDevice());
+        var externalTimingDevice = Options.getInstance().getMidiOptions().getExternalTimingDevice();
+        if (externalTimingDevice != null && !externalTimingDevice.isBlank()) {
+            registeredInputDevices.add(externalTimingDevice);
+        }
         registeredInputDevices.addAll(Options.getInstance().getMusicians().values().stream()
-                .map(mo -> mo.getRuleOptions()).filter(ro -> ro.getName().equals("receiver"))
+                .map(MusicianOptions::getRuleOptions).filter(ro -> "receiver".equals(ro.getName()))
                 .map(ro -> (String) ro.getRuleSpecificOptionOrDefault(ReceiverRule.DEVICE_NAME_PROPERTY, null))
-                .filter(b -> b != null).collect(Collectors.toSet()));
+                .filter(Objects::nonNull).collect(Collectors.toSet()));
+
         LOGGER.atDebug().setMessage("MIDI devices configured for input: {}").addArgument(() -> registeredInputDevices)
                 .log();
-        var oldInputReceivers = new HashMap<String, ExternalReceiver>(this.inputReceivers);
-        this.inputReceivers.clear();
-        MidiDevice device;
-        MidiDevice.Info[] infos = MidiSystem.getMidiDeviceInfo();
-        var usedOutputDevices = outputReceivers.keySet();
-        LOGGER.atDebug().setMessage("MIDI devices configured for output: {}").addArgument(() -> usedOutputDevices)
-                .log();
-        for (MidiDevice.Info info : infos) {
+
+        for (MidiDevice.Info info : MidiSystem.getMidiDeviceInfo()) {
+            MidiDevice device;
             try {
                 device = MidiSystem.getMidiDevice(info);
             } catch (MidiUnavailableException e) {
@@ -223,57 +208,61 @@ public class MidiController implements ChangeListener {
                         .log();
                 continue;
             }
-            // Check if device has transmitters and isn't a software synthesizer
             LOGGER.atTrace().setMessage("Examining input device '{}'").addArgument(info::getName).log();
             if (device.getMaxTransmitters() != 0 && !(device instanceof Synthesizer)) {
-                LOGGER.atDebug().setMessage("Found input device '{}'").addArgument(info::getName).log();
-                var similarNameExists = inputDevices.keySet().stream().anyMatch(n -> n.contains(info.getName()));
-                if (similarNameExists)
+                if (inputDevices.containsKey(info.getName())) {
                     continue;
+                }
                 LOGGER.atInfo().setMessage("Adding potential input device '{}' ({}:{})").addArgument(info::getName)
                         .addArgument(info::getVendor).addArgument(info::getVersion).log();
                 inputDevices.put(info.getName(), device);
             }
         }
 
-        // add transmitters for registered input devices
         for (var registeredInputDevice : registeredInputDevices) {
-            device = inputDevices.get(registeredInputDevice);
-            if (device == null) {
-                LOGGER.atError().setMessage("No device named '{}' found, are you sure it's connected?")
-                        .addArgument(registeredInputDevice).log();
-                continue;
-            }
-            try {
-                device.open();
-            } catch (MidiUnavailableException e) {
-                LOGGER.atError().setCause(e).setMessage("Error opening MIDI device '{}'")
-                        .addArgument(registeredInputDevice).log();
-                continue;
-            }
-            Transmitter transmitter = null;
-            try {
-                transmitter = device.getTransmitter();
-            } catch (MidiUnavailableException _) {
-                LOGGER.atError().setMessage("No transmitter available for '{}'").addArgument(registeredInputDevice)
-                        .log();
-                continue;
-            }
-            var externalReceiver = new ExternalReceiver(registeredInputDevice);
-            if (oldInputReceivers.containsKey(registeredInputDevice)) {
-                // re-register any listeners
-                var oldReceiver = oldInputReceivers.get(registeredInputDevice);
-                for (var receiver : oldReceiver.getRegisteredReceivers()) {
-                    externalReceiver.registerReceiver(receiver);
+            var externalReceiver = openInputDevice(registeredInputDevice);
+            if (externalReceiver != null && oldInputReceivers.containsKey(registeredInputDevice)) {
+                for (var listener : oldInputReceivers.get(registeredInputDevice).getRegisteredReceivers()) {
+                    externalReceiver.registerReceiver(listener);
                 }
             }
-            transmitter.setReceiver(externalReceiver);
-            inputReceivers.put(registeredInputDevice, externalReceiver);
-            LOGGER.atInfo().setMessage("Registered '{}' as input device").addArgument(registeredInputDevice).log();
-            if (outputReceivers.containsKey(registeredInputDevice)) {
-                LOGGER.atError().setMessage("'{}' has been registered for both input and output, loopback will occur!")
-                        .addArgument(registeredInputDevice).log();
+        }
+    }
+
+    private synchronized ExternalReceiver openInputDevice(String deviceName) {
+        if (deviceName == null || deviceName.isBlank()) {
+            return null;
+        }
+        if (inputReceivers.containsKey(deviceName)) {
+            return inputReceivers.get(deviceName);
+        }
+        MidiDevice device = inputDevices.get(deviceName);
+        if (device == null) {
+            LOGGER.atError().setMessage("No device named '{}' found, are you sure it's connected?")
+                    .addArgument(deviceName).log();
+            return null;
+        }
+        try {
+            if (!device.isOpen()) {
+                device.open();
             }
+            Transmitter transmitter = device.getTransmitter();
+            var externalReceiver = new ExternalReceiver(deviceName, transmitter);
+            transmitter.setReceiver(externalReceiver);
+            inputReceivers.put(deviceName, externalReceiver);
+            LOGGER.atInfo().setMessage("Registered '{}' as input device").addArgument(deviceName).log();
+            if (outputReceivers.containsKey(deviceName)) {
+                LOGGER.atError().setMessage("'{}' has been registered for both input and output, loopback will occur!")
+                        .addArgument(deviceName).log();
+            }
+            return externalReceiver;
+        } catch (MidiUnavailableException e) {
+            LOGGER.atError().setCause(e).setMessage("Error opening MIDI input device '{}'").addArgument(deviceName)
+                    .log();
+            if (device.isOpen()) {
+                device.close();
+            }
+            return null;
         }
     }
 
@@ -293,28 +282,33 @@ public class MidiController implements ChangeListener {
         addChordsThisTick(busName, midiChannel, chord);
     }
 
-    @SuppressWarnings("java:S3824")
-    private void tryToObtainReceiverForBus(String busName) {
+    private synchronized void tryToObtainReceiverForBus(String busName) {
+        if (outputReceivers.containsKey(busName)) {
+            return;
+        }
         var device = outputDevices.get(busName);
         if (device == null) {
             LOGGER.atError().setMessage("No such device: '{}'").addArgument(busName).log();
             return;
         }
-        Receiver receiver = null;
         try {
-            receiver = device.getReceiver();
-        } catch (MidiUnavailableException _) {
-            LOGGER.atDebug().setMessage("No receiver available for MIDI device '{}'").addArgument(busName).log();
-            return;
-        }
-        // a device with no receiver is not an output device
-        if (receiver != null) {
-            // always add devices to list of possible output devices
-            outputDevices.put(busName, device);
-            LOGGER.atInfo().setMessage("Added MIDI output device: '{}'").addArgument(busName).log();
-            // only added receivers that are actually in use
-            if (!outputReceivers.containsKey(busName)) {
+            if (!device.isOpen()) {
+                device.open();
+            }
+            Receiver receiver = device.getReceiver();
+            if (receiver != null) {
                 outputReceivers.put(busName, receiver);
+                LOGGER.atInfo().setMessage("Registered '{}' as output device").addArgument(busName).log();
+                if (inputReceivers.containsKey(busName)) {
+                    LOGGER.atError().setMessage("'{}' is being used for both input and output! Loopback will occur!")
+                            .addArgument(busName).log();
+                }
+            }
+        } catch (MidiUnavailableException e) {
+            LOGGER.atDebug().setCause(e).setMessage("No receiver available for MIDI device '{}'").addArgument(busName)
+                    .log();
+            if (device.isOpen()) {
+                device.close();
             }
         }
     }
@@ -335,63 +329,61 @@ public class MidiController implements ChangeListener {
                     .addArgument(channel).addArgument(controller).log();
             return;
         }
+        Receiver receiver = outputReceivers.get(deviceName);
+        if (receiver == null) {
+            return;
+        }
         try {
-            var panMessage = new ShortMessage(ShortMessage.CONTROL_CHANGE, channel, controller, amount);
-            if (outputReceivers.containsKey(deviceName)) {
-                immediateExecutor.submit(() -> outputReceivers.get(deviceName).send(panMessage, -1));
-                LOGGER.atTrace().setMessage("Sending control message on {}:{} with controller {}, amount {}")
-                        .addArgument(deviceName).addArgument(channel + 1).addArgument(controller).addArgument(amount)
-                        .log();
-            }
+            var ccMessage = new ShortMessage(ShortMessage.CONTROL_CHANGE, channel, controller, amount);
+            immediateExecutor.submit(() -> receiver.send(ccMessage, -1));
+            LOGGER.atTrace().setMessage("Sending control message on {}:{} with controller {}, amount {}")
+                    .addArgument(deviceName).addArgument(channel + 1).addArgument(controller).addArgument(amount).log();
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setCause(e).log("Invalid MIDI data");
         }
     }
 
     private void addChordsThisTick(String busName, int midiChannel, Chord chord) {
-        var chordsForBus = chordsToPlayNextPerDevice.computeIfAbsent(busName, _ -> new HashMap<>());
-        var listOfChords = chordsForBus.computeIfAbsent(midiChannel, _ -> new ArrayList<>());
+        var chordsForBus = chordsToPlayNextPerDevice.computeIfAbsent(busName, _ -> new ConcurrentHashMap<>());
+        var listOfChords = chordsForBus.computeIfAbsent(midiChannel,
+                _ -> Collections.synchronizedList(new ArrayList<>()));
         listOfChords.add(chord);
     }
 
     /**
      * Actually play notes for this tick to be played
      */
-    @SuppressWarnings("java:S3776")
     public void playChordsThisTick() {
         for (var deviceEntry : chordsToPlayNextPerDevice.entrySet()) {
-            LOGGER.atTrace().setMessage("Playing chords this tick for '{}'").addArgument(deviceEntry::getKey).log();
+            final String busName = deviceEntry.getKey();
+            LOGGER.atTrace().setMessage("Playing chords this tick for '{}'").addArgument(busName).log();
             var chordsToPlayNext = deviceEntry.getValue();
-            for (var i = 0; i < 16; i++) {
-                var ai = new AtomicInteger(i);
-                if (chordsToPlayNext.containsKey(i)) {
-                    var chordList = chordsToPlayNext.get(i);
-                    // schedule all NOTE_ONs immediately
+            for (int ch = 0; ch < 16; ch++) {
+                var chordList = chordsToPlayNext.remove(ch);
+                if (chordList != null && !chordList.isEmpty()) {
+                    final int channel = ch;
+                    final List<Chord> snapshot = List.copyOf(chordList);
                     immediateExecutor.submit(() -> {
-                        for (var chord : chordList) {
+                        Receiver receiver = outputReceivers.get(busName);
+                        for (var chord : snapshot) {
                             for (var noteInfo : chord.getNotes()) {
-                                play(outputReceivers.get(deviceEntry.getKey()), ai.get(), noteInfo, NOTE_ON,
-                                        chord.getVelocity());
+                                play(receiver, channel, noteInfo, NOTE_ON, chord.getVelocity());
                             }
                         }
                     });
-                    // schedule all NOTE_OFFs
-                    for (var chord : chordList) {
-                        // stop note at 95% length
-                        var noteLengthInMillis = (int) (Length
-                                .getMillisForTempo(chord.getLength(),
-                                        Options.getInstance().getMusicOptions().getTempo())
+                    int currentTempo = Options.getInstance().getMusicOptions().getTempo();
+                    for (var chord : snapshot) {
+                        var noteLengthInMillis = (int) (Length.getMillisForTempo(chord.getLength(), currentTempo)
                                 .getValue().doubleValue() * 0.95);
                         scheduledExecutor.schedule(() -> {
+                            Receiver receiver = outputReceivers.get(busName);
                             for (var noteInfo : chord.getNotes()) {
-                                play(outputReceivers.get(deviceEntry.getKey()), ai.get(), noteInfo, NOTE_OFF,
-                                        chord.getVelocity());
+                                play(receiver, channel, noteInfo, NOTE_OFF, 0);
                             }
                         }, noteLengthInMillis, TimeUnit.MILLISECONDS);
                     }
                 }
             }
-            chordsToPlayNext.clear();
         }
         chordsToPlayNextPerDevice.clear();
     }
@@ -400,15 +392,18 @@ public class MidiController implements ChangeListener {
      * Send a clock pulse. Pulses should be sent 24 per beat
      */
     public void sendClockPulse() {
-        if (Options.getInstance().getMidiOptions().getDevicesToSendTiming().isEmpty()) {
+        var devices = Options.getInstance().getMidiOptions().getDevicesToSendTiming();
+        if (devices.isEmpty()) {
             LOGGER.atError().setMessage(
                     "Configured to send MIDI timecode, but no external devices have been configured with the 'midiOptions:devicesToSendTiming' parameter")
                     .log();
         } else {
-            for (var deviceName : Options.getInstance().getMidiOptions().getDevicesToSendTiming()) {
+            for (var deviceName : devices) {
                 var outputDevice = outputReceivers.get(deviceName);
-                LOGGER.atTrace().setMessage("Sending timecode to '{}'").addArgument(deviceName).log();
-                outputDevice.send(timingPulse, -1);
+                if (outputDevice != null) {
+                    LOGGER.atTrace().setMessage("Sending timecode to '{}'").addArgument(deviceName).log();
+                    outputDevice.send(timingPulse, -1);
+                }
             }
         }
     }
@@ -418,11 +413,13 @@ public class MidiController implements ChangeListener {
      */
     public void sendStart() {
         sending.set(true);
-        var startMsg = new ShortMessage();
         try {
-            startMsg.setMessage(ShortMessage.START);
-            for (var primaryReceiver : outputReceivers.values()) {
-                primaryReceiver.send(startMsg, -1);
+            var startMsg = new ShortMessage(ShortMessage.START);
+            for (var deviceName : Options.getInstance().getMidiOptions().getDevicesToSendTiming()) {
+                var receiver = outputReceivers.get(deviceName);
+                if (receiver != null) {
+                    receiver.send(startMsg, -1);
+                }
             }
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setCause(e).log("Error sending MIDI clock start message");
@@ -434,11 +431,13 @@ public class MidiController implements ChangeListener {
      */
     public void sendStop() {
         sending.set(false);
-        var stopMsg = new ShortMessage();
         try {
-            stopMsg.setMessage(ShortMessage.STOP);
-            for (var primaryReceiver : outputReceivers.values()) {
-                primaryReceiver.send(stopMsg, -1);
+            var stopMsg = new ShortMessage(ShortMessage.STOP);
+            for (var deviceName : Options.getInstance().getMidiOptions().getDevicesToSendTiming()) {
+                var receiver = outputReceivers.get(deviceName);
+                if (receiver != null) {
+                    receiver.send(stopMsg, -1);
+                }
             }
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setCause(e).log("Error sending MIDI clock stop message");
@@ -446,20 +445,15 @@ public class MidiController implements ChangeListener {
     }
 
     private static void play(Receiver primaryReceiver, int midiChannel, Integer note, int eventType, int velocity) {
-        if (note == null)
+        if (primaryReceiver == null || note == null)
             return;
         try {
             switch (eventType) {
-            case NOTE_ON:
-                primaryReceiver.send(new ShortMessage(NOTE_ON, midiChannel, note, velocity),
-                        System.currentTimeMillis());
-                break;
-            case NOTE_OFF:
-                primaryReceiver.send(new ShortMessage(NOTE_OFF, midiChannel, note, 0), System.currentTimeMillis());
-
-                break;
-            default:
-                break;
+            case NOTE_ON -> primaryReceiver.send(new ShortMessage(NOTE_ON, midiChannel, note, velocity), -1);
+            case NOTE_OFF -> primaryReceiver.send(new ShortMessage(NOTE_OFF, midiChannel, note, 0), -1);
+            default -> {
+                // do nothing
+            }
             }
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setCause(e).log("invalid MIDI data");
@@ -469,7 +463,7 @@ public class MidiController implements ChangeListener {
     /**
      * Close this controller
      */
-    public void close() {
+    public synchronized void close() {
         try {
             scheduledExecutor.shutdownNow();
             scheduledExecutor.awaitTermination(1, TimeUnit.SECONDS);
@@ -479,17 +473,23 @@ public class MidiController implements ChangeListener {
             Thread.currentThread().interrupt();
         }
         allNotesOff();
-        for (var receiver : outputReceivers.values())
+        for (var receiver : outputReceivers.values()) {
             receiver.close();
+        }
+        outputReceivers.clear();
         for (var outputDevice : outputDevices.values()) {
             if (outputDevice.isOpen()) {
                 outputDevice.close();
             }
         }
-
+        for (var extReceiver : inputReceivers.values()) {
+            extReceiver.close();
+        }
+        inputReceivers.clear();
         for (var inputDevice : inputDevices.values()) {
-            if (inputDevice.isOpen())
+            if (inputDevice.isOpen()) {
                 inputDevice.close();
+            }
         }
     }
 
@@ -500,7 +500,9 @@ public class MidiController implements ChangeListener {
         LOGGER.atInfo().log("**** All notes off");
         try {
             for (var receiver : outputReceivers.values()) {
-                receiver.send(new ShortMessage(ShortMessage.CONTROL_CHANGE, ALL_NOTES_OFF, 0), -1);
+                for (int ch = 0; ch < 16; ch++) {
+                    receiver.send(new ShortMessage(ShortMessage.CONTROL_CHANGE, ch, ALL_NOTES_OFF, 0), -1);
+                }
             }
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setMessage("Error turning all notes off: {}").addArgument(e.getMessage()).log();
@@ -510,50 +512,53 @@ public class MidiController implements ChangeListener {
     @Override
     public void stateChanged(ChangeEvent e) {
         if (e.getSource() instanceof ChangeSource(String property, _)
-                && MidiOptions.EXTERNAL_MIDI_PROPERTY.equals(property))
-            instance.scanForMidiOutputDevices(); // value of property doesn't matter
-
+                && MidiOptions.EXTERNAL_MIDI_PROPERTY.equals(property)) {
+            scanForMidiOutputDevices();
+        }
     }
 
     /**
      * @param receiverName device name
-     * @return the {@link ExternalReceiver} with the given device name
-     * @see #getInputDeviceNames()
+     * @return the {@link ExternalReceiver} with the given device name, opening the
+     *         input device if needed
      */
     public ExternalReceiver getExternalReceiver(String receiverName) {
-        if (receiverName == null)
+        if (receiverName == null || receiverName.isBlank())
             return null;
-        return inputReceivers.get(receiverName);
+        ExternalReceiver receiver = inputReceivers.get(receiverName);
+        if (receiver == null) {
+            receiver = openInputDevice(receiverName);
+        }
+        return receiver;
     }
 
     /**
      * @return all available input device names
      */
-    public List<String> getInputDeviceNames() { return inputReceivers.keySet().stream().toList(); }
+    public List<String> getInputDeviceNames() { return List.copyOf(inputDevices.keySet()); }
 
     /**
      * Interested classes may register with an instance of this class to receive
      * incoming MIDI signals
      */
     public class ExternalReceiver implements Receiver {
-        private final List<MidiReceiver> receivers = new ArrayList<>();
+        private final List<MidiReceiver> receivers = new CopyOnWriteArrayList<>();
         private final String name;
+        private final Transmitter transmitter;
 
         /**
-         * @param name name of the BUS that this receiver is listening to
+         * @param name        name of the BUS that this receiver is listening to
+         * @param transmitter The {@link Transmitter} that this will use
          */
-        public ExternalReceiver(String name) {
+        public ExternalReceiver(String name, Transmitter transmitter) {
             this.name = name;
+            this.transmitter = transmitter;
         }
 
-        /**
-         * @return the receivers registered this {@link ExternalReceiver}
-         */
-        Iterable<MidiReceiver> getRegisteredReceivers() { return Collections.unmodifiableList(receivers); }
+        Iterable<MidiReceiver> getRegisteredReceivers() { return List.copyOf(receivers); }
 
         @Override
         public void send(MidiMessage message, long timeStamp) {
-            // Process the incoming MIDI message
             if (message instanceof ShortMessage sm) {
                 var channel = sm.getChannel();
                 LOGGER.atTrace().log("Received a {} command on channel {}: {}/{}, status={}",
@@ -572,8 +577,10 @@ public class MidiController implements ChangeListener {
          * @param receiver the receiver of ShortMessages
          */
         public void registerReceiver(MidiReceiver receiver) {
-            this.receivers.add(receiver);
-            LOGGER.atDebug().log("Registered {} to receive messages from '{}'", receiver, name);
+            if (receiver != null && !receivers.contains(receiver)) {
+                this.receivers.add(receiver);
+                LOGGER.atDebug().log("Registered {} to receive messages from '{}'", receiver, name);
+            }
         }
 
         /**
@@ -585,9 +592,16 @@ public class MidiController implements ChangeListener {
             this.receivers.remove(receiver);
         }
 
+        void closeTransmitter() {
+            if (transmitter != null) {
+                transmitter.close();
+            }
+        }
+
         @Override
         public void close() {
-            // nothing to do
+            closeTransmitter();
+            receivers.clear();
         }
     }
 
@@ -605,5 +619,5 @@ public class MidiController implements ChangeListener {
     /**
      * @return a set of names of all available output devices
      */
-    public Set<String> getAvailableOutputDevices() { return outputDevices.keySet(); }
+    public Set<String> getAvailableOutputDevices() { return Collections.unmodifiableSet(outputDevices.keySet()); }
 }

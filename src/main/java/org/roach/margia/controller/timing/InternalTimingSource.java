@@ -14,6 +14,7 @@ import org.roach.margia.storage.Options;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javafx.application.Platform;
 import tech.units.indriya.quantity.Quantities;
 import tech.units.indriya.quantity.time.TimeQuantities;
 
@@ -23,9 +24,10 @@ import tech.units.indriya.quantity.time.TimeQuantities;
 public class InternalTimingSource implements TimingSource, MidiReceiver {
     private final Transport transport;
     private Future<?> clockFuture;
-    private AtomicReference<Quantity<Time>> tickLengthMicros;
+    private final AtomicReference<Quantity<Time>> tickLengthMicros = new AtomicReference<>();
     private final ScheduledExecutorService clockExecutor;
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean active = new AtomicBoolean(true);
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
     /**
@@ -33,7 +35,13 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
      */
     public InternalTimingSource(Transport transport) {
         this.transport = transport;
-        clockExecutor = Executors.newSingleThreadScheduledExecutor();
+        // Daemon thread ensures the executor won't prevent JVM shutdown
+        clockExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "Internal-MIDI-Clock");
+            t.setDaemon(true);
+            return t;
+        });
+
         Options.getInstance().getMusicOptions().tempoProperty().addListener((_, _, newVal) -> {
             updateTempo(newVal.intValue());
         });
@@ -41,11 +49,21 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     }
 
     @Override
-    public void updateTempo(int tempo) {
-        this.tickLengthMicros = new AtomicReference<>(
-                Quantities.getQuantity(60000000 / (tempo * 24), TimeQuantities.MICROSECOND));
+    public void setActive(boolean isActive) {
+        this.active.set(isActive);
+        if (!isActive && running.get()) {
+            stop();
+        }
+    }
 
-        if (running.get()) {
+    @Override
+    public synchronized void updateTempo(int tempo) {
+        if (tempo <= 0) {
+            return;
+        }
+        tickLengthMicros.set(Quantities.getQuantity(60_000_000L / (tempo * 24L), TimeQuantities.MICROSECOND));
+
+        if (active.get() && running.get()) {
             stopClock();
             startClock();
         }
@@ -58,9 +76,10 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     }
 
     @Override
-    public void start() {
-        if (running.get())
+    public synchronized void start() {
+        if (!active.get() || running.get()) {
             return;
+        }
         logger.atTrace().setMessage("Start transport").log();
         transport.start();
         logger.atTrace().setMessage("Start clock").log();
@@ -68,17 +87,17 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     }
 
     private void stopClock() {
-        if (!running.get())
-            return;
         if (clockFuture != null) {
-            clockFuture.cancel(true);
+            clockFuture.cancel(false);
             clockFuture = null;
         }
-
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
+        if (!running.get()) {
+            return;
+        }
         logger.atTrace().setMessage("Stop transport").log();
         transport.stop();
         logger.atTrace().setMessage("Stop clock").log();
@@ -91,46 +110,46 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
 
     @Override
     public void receive(ShortMessage message) {
-        if (!Options.getInstance().getMidiOptions().isUsingExternalMidi())
+        // Ignore MIDI transport/tempo controls if external clock is currently active
+        if (!active.get() || !Options.getInstance().getMidiOptions().isUsingExternalMidi()) {
             return;
-        switch (message.getCommand()) {
-        case ShortMessage.START, ShortMessage.CONTINUE:
-            start();
-            break;
-        case ShortMessage.STOP:
-            stop();
-            break;
-        case ShortMessage.CONTROL_CHANGE:
-            if (message.getData1() == 117 && message.getData2() == 0) {
-                // start button released
-                start();
-            } else if (message.getData1() == 116 && message.getData2() == 0) {
-                // stop button released
-                stop();
-            } else if (message.getData1() == 114 && message.getData2() == 0) {
-                // rewind button released
-                stop();
-                transport.reset();
-            } else if (message.getData1() == 1) {
-//                System.out.println("mod wheel: " + message.getData2());
-            } else if (message.getData1() == Options.getInstance().getMidiOptions().getTempoController()) {
+        }
+
+        // System Real-Time messages use getStatus()
+        switch (message.getStatus()) {
+        case ShortMessage.START, ShortMessage.CONTINUE -> {
+            Platform.runLater(this::start);
+            return;
+        }
+        case ShortMessage.STOP -> {
+            Platform.runLater(this::stop);
+            return;
+        }
+        default -> {
+            /* do nothing */}
+        }
+
+        // Channel messages use getCommand()
+        if (message.getCommand() == ShortMessage.CONTROL_CHANGE) {
+            int cc = message.getData1();
+            int val = message.getData2();
+
+            if (cc == 117 && val == 0) {
+                Platform.runLater(this::start);
+            } else if (cc == 116 && val == 0) {
+                Platform.runLater(this::stop);
+            } else if (cc == 114 && val == 0) {
+                Platform.runLater(() -> {
+                    stop();
+                    transport.reset();
+                });
+            } else if (cc == Options.getInstance().getMidiOptions().getTempoController()) {
                 var opts = Options.getInstance().getMusicOptions();
                 var min = opts.getTempoMinimum();
                 var max = opts.getTempoMaximum();
-                var input = message.getData2();
-                var newTempo = (int) (input / 127d * (max - min) + min);
-                Options.getInstance().getMusicOptions().setTempo(newTempo);
-                updateTempo(newTempo);
-            } else {
-//                System.out.printf("Control change: %d %d%n", message.getData1(), message.getData2());
+                var newTempo = (int) Math.round(val / 127d * (max - min) + min);
+                Platform.runLater(() -> opts.setTempo(newTempo));
             }
-            break;
-        case ShortMessage.PITCH_BEND:
-//            System.out.printf("pitch bend: %d %d%n", message.getData1(), message.getData2());
-            break;
-        default:
-//            System.out.println("Received: " + message.getCommand());
-            break;
         }
     }
 
@@ -138,5 +157,4 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     public String toString() {
         return "InternalTimingSource";
     }
-
 }

@@ -2,8 +2,8 @@ package org.roach.margia.controller;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.roach.margia.controller.timing.TimingSource;
 import org.roach.margia.model.Length;
@@ -38,13 +38,19 @@ public class Transport {
      * Property fired to notify listeners of a reset
      */
     public static final String RESET_PROPERTY = "reset";
+    /**
+     * Property fired to notify listeners when the transport is running
+     */
+    public static final String RUNNING_PROPERTY = "running";
+
     private long tick = 1;
     private final Logger logger = LoggerFactory.getLogger(getClass());
-    private final Map<Long, Runnable> tickActions = new HashMap<>();
+    private final Map<Long, Runnable> tickActions = new ConcurrentHashMap<>();
     private int tickLength;
     private int currentClockPulse = 1;
     private int beatNum = 1;
     private int measureNum = 1;
+    private boolean running = false;
     private final PropertyChangeSupport propertyChangeSupport;
     private static Transport instance;
 
@@ -59,7 +65,7 @@ public class Transport {
     /**
      * @return the singleton instance of this class
      */
-    public static Transport instance() {
+    public static synchronized Transport instance() {
         if (instance == null)
             instance = new Transport();
         return instance;
@@ -101,12 +107,20 @@ public class Transport {
     public int getTickLength() { return this.tickLength; }
 
     /**
+     * @return {@code true} if the transport is currently running
+     */
+    public synchronized boolean isRunning() { return this.running; }
+
+    /**
      * Start the clock
      */
-    public void start() {
+    public synchronized void start() {
+        boolean oldRunning = this.running;
+        this.running = true;
         if (Options.getInstance().getMidiOptions().isSendingMidiTimecode()) {
             MidiController.getInstance().sendStart();
         }
+        propertyChangeSupport.firePropertyChange(RUNNING_PROPERTY, oldRunning, true);
     }
 
     /**
@@ -129,9 +143,10 @@ public class Transport {
             // Once each 16th note (every 6 clock pulses) we kick off musician actions
             if (currentClockPulse == 1 || currentClockPulse == 7 || currentClockPulse == 13
                     || currentClockPulse == 19) {
-                if (tickActions.containsKey(tick)) {
+                Runnable action = tickActions.remove(tick);
+                if (action != null) {
                     logger.atDebug().setMessage("Transport playing tick action {}").addArgument(tick).log();
-                    tickActions.remove(tick).run();
+                    action.run();
                 }
                 // each musician calculate their next action
                 for (var m : MusicianList.getInstance().getMusicians().entrySet()) {
@@ -168,9 +183,13 @@ public class Transport {
     /**
      * Stop the clock
      */
-    public void stop() {
-        if (Options.getInstance().getMidiOptions().isSendingMidiTimecode())
+    public synchronized void stop() {
+        boolean oldRunning = this.running;
+        this.running = false;
+        if (Options.getInstance().getMidiOptions().isSendingMidiTimecode()) {
             MidiController.getInstance().sendStop();
+        }
+        propertyChangeSupport.firePropertyChange(RUNNING_PROPERTY, oldRunning, false);
     }
 
     /**
@@ -186,15 +205,21 @@ public class Transport {
     /**
      * Reset measure, beat, current clock pulse, and tick to 1
      */
-    public void reset() {
-        propertyChangeSupport.firePropertyChange(MEASURE_PROPERTY, measureNum, 1);
-        propertyChangeSupport.firePropertyChange(BEAT_PROPERTY, beatNum, 1);
-        propertyChangeSupport.firePropertyChange(CLOCK_PULSE_PROPERTY, currentClockPulse, 1);
-        propertyChangeSupport.firePropertyChange(TICK_PROPERTY, tick, 1L);
-        propertyChangeSupport.firePropertyChange(RESET_PROPERTY, 0, 1);
+    public synchronized void reset() {
+        int oldMeasure = this.measureNum;
+        int oldBeat = this.beatNum;
+        int oldPulse = this.currentClockPulse;
+        long oldTick = this.tick;
+
         this.measureNum = 1;
         this.beatNum = 1;
         this.currentClockPulse = 1;
         this.tick = 1;
+
+        propertyChangeSupport.firePropertyChange(MEASURE_PROPERTY, oldMeasure, 1);
+        propertyChangeSupport.firePropertyChange(BEAT_PROPERTY, oldBeat, 1);
+        propertyChangeSupport.firePropertyChange(CLOCK_PULSE_PROPERTY, oldPulse, 1);
+        propertyChangeSupport.firePropertyChange(TICK_PROPERTY, oldTick, 1L);
+        propertyChangeSupport.firePropertyChange(RESET_PROPERTY, 0, 1);
     }
 }

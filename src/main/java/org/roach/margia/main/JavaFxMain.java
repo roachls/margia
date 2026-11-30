@@ -29,7 +29,7 @@ public class JavaFxMain extends Application {
     private static Transport transport;
     private static final Logger JAVAFX_LOGGER = Logger.getLogger("javafx");
     private static final Logger CSS_LOGGER = Logger.getLogger("javafx.css");
-    
+
     /**
      * @param args command-line arguments
      */
@@ -38,7 +38,7 @@ public class JavaFxMain extends Application {
             System.err.printf("[%s] %s%n", t.getName(), e.getMessage());
             e.printStackTrace();
         });
-        
+
         JAVAFX_LOGGER.setLevel(Level.FINE);
         CSS_LOGGER.setLevel(Level.FINE);
 
@@ -54,10 +54,11 @@ public class JavaFxMain extends Application {
             } catch (BackingStoreException e) {
                 System.err.println("Error writing save directory to preferences: " + e.getMessage());
             }
-        } else {
-            MidiController.getInstance().scanForMidiInputDevices();
-            MidiController.getInstance().scanForMidiOutputDevices();
         }
+
+        MidiController.getInstance().scanForMidiInputDevices();
+        MidiController.getInstance().scanForMidiOutputDevices();
+
         var musicians = MusicianList.getInstance().getMusicians();
 
         Key.initFromOptions();
@@ -70,9 +71,13 @@ public class JavaFxMain extends Application {
             DieRoller.reset();
         });
 
-        timing = Options.getInstance().getMidiOptions().isUsingExternalTiming()
-                ? new ExternalTimingSource(transport)
-                : new InternalTimingSource(transport);
+        var midiOpts = Options.getInstance().getMidiOptions();
+        TimingSource internal = new InternalTimingSource(transport);
+        TimingSource external = new ExternalTimingSource(transport);
+        SwitchableTimingSource timingSource = new SwitchableTimingSource(internal, external);
+        timingSource.usingExternalTimingProperty()
+                .bind(midiOpts.usingExternalTimingProperty().and(midiOpts.usingExternalMidiProperty()));
+        timing = timingSource;
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             timing.stop();
@@ -85,7 +90,6 @@ public class JavaFxMain extends Application {
 
     @Override
     public void start(Stage primaryStage) {
-        // Construct and display MargiaWindow on the JavaFX Application Thread
         var ui = new MargiaWindow(timing, transport);
         ui.setMaximized(true);
         ui.show();

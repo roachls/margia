@@ -27,4 +27,13 @@ public interface TimingSource {
      * @return true if the clock is running
      */
     boolean isRunning();
+
+    /**
+     * Notify this timing source whether it is currently the active source.
+     *
+     * @param active true if active, false if standby
+     */
+    default void setActive(boolean active) {
+        // implementation-specific
+    }
 }

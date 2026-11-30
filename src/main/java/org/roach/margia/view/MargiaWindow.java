@@ -825,7 +825,6 @@ public class MargiaWindow extends Stage {
             Key.initFromOptions();
             DieRoller.initFromOptions();
             Transport.instance().initFromOptions();
-            transportPanel.initFromOptions();
             updateTitle();
             agentPanel.reset();
             agentPanel.init();
