@@ -1,8 +1,7 @@
 package org.roach.margia.actions;
 
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
+import java.util.TreeSet;
 
 import org.roach.margia.controller.Musician;
 import org.roach.margia.model.Chord;
@@ -17,10 +16,15 @@ public record PlayPseudoRandomChord(Musician musician, int numNotes) implements 
 
     @Override
     public void perform() {
-        Set<Integer> randomNotes = IntStream.range(0, numNotes).map(_ -> musician.getKey().randomNote())
-                .mapToObj(Integer::valueOf).sorted().distinct().collect(Collectors.toSet());
+        Set<Integer> randomNotes = new TreeSet<>();
+        int attempts = 0;
+        int maxAttempts = numNotes * 20;
+        while (randomNotes.size() < numNotes && attempts < maxAttempts) {
+            randomNotes.add(musician.getKey().randomNote());
+            attempts++;
+        }
         var chord = new Chord(randomNotes, 1, Musician.START_VELOCITY);
-        musician.getLogger().atDebug().log("{}: playing {}", musician.getId(), chord);
+        musician.getLogger().atDebug().log("{}: playing {} (requested size={})", musician.getId(), chord, numNotes);
         musician.playChord(chord);
     }
 
