@@ -48,15 +48,11 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                         return c -> List.of(new PlayChordDownVelocity(m, c, diff));
                     })),
             Map.entry("PLAY_NOTE_UP_OCTAVE", new ActionSpec((m, _) -> c -> List.of(new PlayNoteUpOctave(m, c)))),
-            Map.entry("PLAY_PSEUDO_RANDOM_CHORD",
-                    new ActionSpec(List.of(new ActionParamSpec("spread", "20", "MIDI pitch spread"),
-                            new ActionParamSpec("num", "10", "Base MIDI note / offset"),
-                            new ActionParamSpec("numNotes", "3", "Number of notes in chord")), (m, p) -> {
-                                int spread = p.requireInt("spread");
-                                int num = p.requireInt("num");
-                                int numNotes = p.requireInt("numNotes");
-                                return _ -> List.of(new PlayPseudoRandomChord(m, spread, num, numNotes));
-                            })),
+            Map.entry("PLAY_PSEUDO_RANDOM_CHORD", new ActionSpec(
+                    List.of(new ActionParamSpec("numNotes", "3", "Number of notes in chord")), (m, p) -> {
+                        int numNotes = p.requireInt("numNotes");
+                        return _ -> List.of(new PlayPseudoRandomChord(m, numNotes));
+                    })),
             Map.entry("PLAY_PSEUDO_RANDOM_CHORD_FLAVOR",
                     new ActionSpec(
                             List.of(new ActionParamSpec("spread", "20", "MIDI pitch spread"),
@@ -398,8 +394,8 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
             try {
                 return Enum.valueOf(enumClass, val.toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException(
-                        "Invalid value '" + val + "' for parameter '" + key + "' in " + context + " of rule '" + getName() + "'", e);
+                throw new IllegalArgumentException("Invalid value '" + val + "' for parameter '" + key + "' in "
+                        + context + " of rule '" + getName() + "'", e);
             }
         }
 
