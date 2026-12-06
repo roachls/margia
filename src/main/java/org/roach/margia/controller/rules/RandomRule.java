@@ -1,12 +1,15 @@
 package org.roach.margia.controller.rules;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
 
 import org.roach.margia.actions.*;
 import org.roach.margia.controller.Musician;
 import org.roach.margia.controller.rules.states.MusicianState;
-import org.roach.margia.model.*;
+import org.roach.margia.model.Chord;
+import org.roach.margia.model.MusicianMessage;
 
 /**
  * Random-note generator
@@ -15,6 +18,7 @@ public class RandomRule extends AbstractMusicianRule {
     private static final String CHORD_SIZE = "chordSize";
     private static final String RESTS_BETWEEN_CHORD_STRINGS = "restsBetweenChordStrings";
     private static final String MAX_CHORD_STRING_LENGTH = "maxChordStringLength";
+    private static final String SILENT_WHEN_HEARING = "silentWhenHearing";
 
     private int notesPlayed = 0;
     private int restsTaken = 0;
@@ -56,17 +60,34 @@ public class RandomRule extends AbstractMusicianRule {
                 .intValue();
     }
 
+    private boolean isSilentWhenHearing() {
+        Object val = musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(SILENT_WHEN_HEARING, true);
+        if (val instanceof Boolean b) {
+            return b;
+        }
+        return Boolean.parseBoolean(String.valueOf(val));
+    }
+
+    private static boolean isSilence(MusicianMessage msg) {
+        return msg == null || (msg instanceof Chord chord && Musician.REST.equals(chord));
+    }
+
     /**
-     * Drains all queued messages for this tick.
+     * Checks the message already polled by AbstractMusicianRule#calculateAction and
+     * drains any remaining queued messages for this tick.
      *
-     * @return true if only silence (empty queue or Musician.REST) was heard
+     * @param firstMessage the message passed into the state's action function
+     * @return true if only silence (null/empty queue or Musician.REST) was heard
      */
-    private boolean heardOnlySilence() {
-        boolean onlySilence = true;
+    private boolean heardOnlySilence(MusicianMessage firstMessage) {
+        boolean onlySilence = isSilence(firstMessage);
+        if (!isSilence(firstMessage)) {
+            logger.atDebug().log("{}: heard {}", musician.getId(), firstMessage);
+        }
         while (musician.getQueueSize() > 0) {
-            var heard = musician.getNextMessageReceived(true);
+            var heard = musician.getNextMessageReceived(false);
             logger.atDebug().log("{}: heard {}", musician.getId(), heard);
-            if (heard != null && !(heard instanceof Chord chord && Musician.REST.equals(chord))) {
+            if (!isSilence(heard)) {
                 onlySilence = false;
             }
         }
@@ -81,20 +102,30 @@ public class RandomRule extends AbstractMusicianRule {
 
         @Override
         public List<Function<MusicianMessage, List<MusicalAction>>> actions() {
-            return List.of(_ -> {
-                if (heardOnlySilence()) {
-                    notesPlayed++;
-                    logger.atDebug().log("{}: heard silence, playing note {}/{}", musician.getId(), notesPlayed,
-                            getMaxChordStringLength());
-                    return List.of(new PlayPseudoRandomChord(musician, getChordSize()));
+            return List.of(msg -> {
+                boolean onlySilence = heardOnlySilence(msg);
+                boolean yieldToOthers = isSilentWhenHearing();
+                
+                if (!yieldToOthers && !onlySilence) {
+                    logger.atDebug().log("{}: heard other musician(s), staying silent", musician.getId());
+                    return Collections.emptyList();
                 }
-                logger.atDebug().log("{}: heard other musician(s), staying silent", musician.getId());
-                return Collections.emptyList();
+                // Break symmetry when starting a new string so two RandomRule musicians don't
+                // lock in step
+                if (notesPlayed == 0 && !ThreadLocalRandom.current().nextBoolean()) {
+                    logger.atDebug().log("{}: backing off randomly before starting chord string", musician.getId());
+                    return Collections.emptyList();
+                }
+                notesPlayed++;
+                logger.atDebug().log("{}: heard silence, playing note {}/{}", musician.getId(), notesPlayed,
+                        getMaxChordStringLength());
+                return List.of(new PlayPseudoRandomChord(musician, getChordSize()));
             });
         }
 
         @Override
-        public void doActions(@SuppressWarnings("hiding") Musician musician, AbstractMusicianRule rule, MusicianMessage message) {
+        public void doActions(@SuppressWarnings("hiding") Musician musician, AbstractMusicianRule rule,
+                MusicianMessage message) {
             for (var actionFn : actions()) {
                 actionFn.apply(message).forEach(rule::addActionToTake);
             }
@@ -122,8 +153,8 @@ public class RandomRule extends AbstractMusicianRule {
 
         @Override
         public List<Function<MusicianMessage, List<MusicalAction>>> actions() {
-            return List.of(_ -> {
-                heardOnlySilence();
+            return List.of(msg -> {
+                heardOnlySilence(msg); // drain any remaining messages while resting
                 restsTaken++;
                 logger.atDebug().log("{}: resting {}/{}", musician.getId(), restsTaken, getRestsBetweenChordStrings());
                 return List.of(new RestOneTick(musician));
@@ -131,7 +162,8 @@ public class RandomRule extends AbstractMusicianRule {
         }
 
         @Override
-        public void doActions(@SuppressWarnings("hiding") Musician musician, AbstractMusicianRule rule, MusicianMessage message) {
+        public void doActions(@SuppressWarnings("hiding") Musician musician, AbstractMusicianRule rule,
+                MusicianMessage message) {
             for (var actionFn : actions()) {
                 actionFn.apply(message).forEach(rule::addActionToTake);
             }
@@ -161,6 +193,8 @@ public class RandomRule extends AbstractMusicianRule {
                 new RulePropertyDescriptor.IntProperty(MAX_CHORD_STRING_LENGTH, "Max chord-string length", 5, 1, 200),
                 new RulePropertyDescriptor.IntProperty(RESTS_BETWEEN_CHORD_STRINGS, "Rests between chord-strings", 0, 0,
                         Integer.MAX_VALUE),
-                new RulePropertyDescriptor.IntProperty(CHORD_SIZE, "Chord size", 1, 1, 10));
+                new RulePropertyDescriptor.IntProperty(CHORD_SIZE, "Chord size", 1, 1, 10),
+                new RulePropertyDescriptor.BooleanProperty(SILENT_WHEN_HEARING, "Silent when hearing other musicians",
+                        true));
     }
 }
