@@ -913,7 +913,6 @@ public class AgentPanel extends Pane {
         private void handleAdd(MouseEvent e) {
             var musician = Musician.newInstance();
             var musOpts = musician.getOptions();
-            musOpts.setChannel(15);
             musOpts.setMuted(true);
             MusicianList.getInstance().addMusician(musician);
             numMusicians = MusicianList.getInstance().numMusicians();
