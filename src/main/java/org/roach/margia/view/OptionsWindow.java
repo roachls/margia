@@ -149,6 +149,8 @@ class OptionsWindow extends BorderPane {
             musicianSelector.getSelectionModel().select(current);
         } else {
             musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
+            showDefaultMusicianPanel();
+            selectedAgentIds.clear();
         }
     }
 
@@ -213,11 +215,8 @@ class OptionsWindow extends BorderPane {
             if (removed != null) {
                 isSyncingSelection = true;
                 try {
+                    selectedAgentIds.remove(Integer.valueOf(id));
                     rebuildSelectorItems();
-                    if (musicianScrollPane.getContent() == removed) {
-                        musicianSelector.getSelectionModel().select(DEFAULTS_LABEL);
-                        showDefaultMusicianPanel();
-                    }
                 } finally {
                     isSyncingSelection = false;
                 }
