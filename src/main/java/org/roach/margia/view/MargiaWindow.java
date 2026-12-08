@@ -431,7 +431,10 @@ public class MargiaWindow extends Stage {
 
     @FXML
     private void onPasteParamsClicked() {
-        agentPanel.pasteSettings();
+        var updated = agentPanel.pasteSettings();
+        if (!updated.isEmpty()) {
+            optionsWindow.onAgentsUpdated(updated);
+        }
     }
 
     @FXML
@@ -703,7 +706,7 @@ public class MargiaWindow extends Stage {
         case V -> {
             if (ctrl) {
                 if (shift) {
-                    agentPanel.pasteSettings();
+                    onPasteParamsClicked();
                 } else {
                     agentPanel.paste();
                 }
