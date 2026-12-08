@@ -1563,10 +1563,15 @@ public class AgentPanel extends Pane {
     }
 
     void copySelectedComponentOptions() {
-        var firstSelected = musicianComponents.values().stream().filter(MusicianComponent::isSelected).findAny();
+        var firstSelected = musicianComponents.values().stream().filter(MusicianComponent::isSelected).findFirst();
         firstSelected.ifPresent(c -> {
-            this.copiedComponentOptions = c.getOptions();
-            this.copiedMusicianOptions = c.getMusician().getOptions();
+            var compCopy = new MusicianComponentOptions();
+            c.getOptions().copyInto(compCopy);
+            this.copiedComponentOptions = compCopy;
+
+            var musCopy = new MusicianOptions();
+            c.getMusician().getOptions().copyInto(musCopy);
+            this.copiedMusicianOptions = musCopy;
         });
     }
 
@@ -1609,14 +1614,18 @@ public class AgentPanel extends Pane {
         deselectAll();
     }
 
-    void pasteSettings() {
-        if (this.copiedComponentOptions == null || this.copiedMusicianOptions == null)
-            return;
-        var selectedComponents = musicianComponents.values().stream().filter(MusicianComponent::isSelected).toList();
+    List<MusicianComponent> pasteSettings() {
+        if (this.copiedComponentOptions == null || this.copiedMusicianOptions == null) {
+            return List.of();
+        }
+        var selectedComponents = musicianComponents.values().stream()
+                .filter(MusicianComponent::isSelected)
+                .toList();
         for (var comp : selectedComponents) {
             copiedComponentOptions.copyInto(comp.getOptions());
             copiedMusicianOptions.copyInto(comp.getMusician().getOptions());
         }
+        return selectedComponents;
     }
 
     void reset() {

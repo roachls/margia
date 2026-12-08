@@ -224,6 +224,27 @@ class OptionsWindow extends BorderPane {
         });
     }
 
+    void onAgentsUpdated(List<MusicianComponent> updatedComponents) {
+        if (updatedComponents == null || updatedComponents.isEmpty()) {
+            return;
+        }
+        Platform.runLater(() -> {
+            for (var mc : updatedComponents) {
+                musicianPanels.put(mc.getMusician().getId(), createPanelFor(mc));
+            }
+            var updatedMusicians = updatedComponents.stream().map(MusicianComponent::getMusician).toList();
+            onAgentsSelected(updatedMusicians);
+        });
+    }
+
+    private static MusicianOptionsPanel createPanelFor(MusicianComponent mc) {
+        var id = mc.getMusician().getId();
+        var newUiPanel = new MusicianUiPanel(id, mc.getOptions());
+        var newMusicianPanel = new MusicianMusicalOptionsPanel(mc.getMusician().getOptions());
+        var newRulePanel = new MusicianRuleOptionsPanel(id, mc.getMusician().getOptions().getRuleOptions());
+        return new MusicianOptionsPanel(newUiPanel, newMusicianPanel, newRulePanel);
+    }
+
     void onAgentsSelected(List<? extends Musician> selectedMusicians) {
         Platform.runLater(() -> {
             isSyncingSelection = true;
