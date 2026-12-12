@@ -256,7 +256,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
 
                 // 3. Check note name match (e.g., "C 3", "C#/D♭ 4", "C-2")
                 int byName = Note.getNoteNumber(trimmed);
-                return byName != Note.REST ? byName : null;
+                return byName == Note.REST ? null : byName;
             }
         };
     }

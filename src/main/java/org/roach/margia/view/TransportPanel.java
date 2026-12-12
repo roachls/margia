@@ -35,7 +35,7 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
     private Button startBtn;
     @FXML
     private Button rewindBtn;
-    private final transient TimingSource timing;
+    private final TimingSource timing;
     private final Transport transport;
     private final ImageView startIcon;
     private final ImageView pauseIcon;

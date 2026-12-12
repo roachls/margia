@@ -61,7 +61,7 @@ public class JavaFXMapperModule extends SimpleModule {
         addDeserializer(Color.class, new JsonDeserializer<>() {
 
             @Override
-            public Color deserialize(JsonParser p, DeserializationContext ctxt) throws IOException, JacksonException {
+            public Color deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
                 String text = p.getText();
                 if (text == null || text.isBlank()) {
                     return null;

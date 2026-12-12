@@ -34,6 +34,20 @@ import javafx.stage.*;
  */
 public class RuleEditorDialog extends Dialog<Void> {
 
+    private static final String PLAY_AND_HOLD = "playAndHold";
+    private static final String STRING_LIST = "STRING_LIST";
+    private static final String STRING = "STRING";
+    private static final String BOOLEAN = "BOOLEAN";
+    private static final String DOUBLE = "DOUBLE";
+    private static final String PLAY_CHORD = "PLAY_CHORD";
+    private static final String NOTE_BASED = "NOTE_BASED";
+    private static final String NEVER_TRANSITION = "NEVER_TRANSITION";
+    private static final String CONDITIONAL = "CONDITIONAL";
+    private static final String COUNTDOWN = "COUNTDOWN";
+    private static final String DIE_ROLLING = "DIE_ROLLING";
+    private static final String PSEUDO_RANDOM = "PSEUDO_RANDOM";
+    private static final String DELAYED_TRANSITION = "DELAYED_TRANSITION";
+    private static final String ALWAYS_TRANSITION = "ALWAYS_TRANSITION";
     @FXML
     private SplitPane mainSplitPane;
     @FXML
@@ -77,8 +91,8 @@ public class RuleEditorDialog extends Dialog<Void> {
     private StateGraphPane graphPane;
     private boolean syncingTabs = false;
 
-    private static final List<String> SUPPORTED_STATE_TYPES = List.of("ALWAYS_TRANSITION", "DELAYED_TRANSITION",
-            "PSEUDO_RANDOM", "DIE_ROLLING", "COUNTDOWN", "CONDITIONAL", "NEVER_TRANSITION", "NOTE_BASED");
+    private static final List<String> SUPPORTED_STATE_TYPES = List.of(ALWAYS_TRANSITION, DELAYED_TRANSITION,
+            PSEUDO_RANDOM, DIE_ROLLING, COUNTDOWN, CONDITIONAL, NEVER_TRANSITION, NOTE_BASED);
 
     /**
      * @param owner           the owning window
@@ -205,8 +219,8 @@ public class RuleEditorDialog extends Dialog<Void> {
 
     @FXML
     private void onAddStateClicked() {
-        stateRows.add(new MutableState(nextUniqueStateName(), "ALWAYS_TRANSITION", "", "",
-                List.of(new ActionDef("PLAY_CHORD", Map.of())), ""));
+        stateRows.add(new MutableState(nextUniqueStateName(), ALWAYS_TRANSITION, "", "",
+                List.of(new ActionDef(PLAY_CHORD, Map.of())), ""));
         refreshStartingStateChoices();
     }
 
@@ -397,18 +411,19 @@ public class RuleEditorDialog extends Dialog<Void> {
         propertyRows.clear();
         for (PropertyDef p : def.properties()) {
             switch (p) {
-            case PropertyDef.IntProp i -> propertyRows.add(new MutableProperty("INT", i.key(), i.label(),
-                    String.valueOf(i.defaultValue()), String.valueOf(i.min()), String.valueOf(i.max()),
-                    String.valueOf(i.step() != null ? i.step() : 1), ""));
-            case PropertyDef.DoubleProp d -> propertyRows.add(new MutableProperty("DOUBLE", d.key(), d.label(),
-                    String.valueOf(d.defaultValue()), String.valueOf(d.min()), String.valueOf(d.max()),
-                    String.valueOf(d.step() != null ? d.step() : 0.1), ""));
-            case PropertyDef.BooleanProp b -> propertyRows.add(new MutableProperty("BOOLEAN", b.key(), b.label(),
-                    String.valueOf(b.defaultValue()), "", "", "", ""));
-            case PropertyDef.StringProp s ->
-                propertyRows.add(new MutableProperty("STRING", s.key(), s.label(), s.defaultValue(), "", "", "", ""));
-            case PropertyDef.StringListProp sl -> propertyRows.add(new MutableProperty("STRING_LIST", sl.key(),
-                    sl.label(), sl.defaultValue(), "", "", "", String.join(",", sl.values())));
+            case PropertyDef.IntProp(String key, String label, int defaultValue, int min, int max, Integer step) ->
+                propertyRows.add(new MutableProperty("INT", key, label, String.valueOf(defaultValue),
+                        String.valueOf(min), String.valueOf(max), String.valueOf(step != null ? step : 1), ""));
+            case PropertyDef.DoubleProp(String key, String label, double defaultValue, double min, double max, Double step) ->
+                propertyRows.add(new MutableProperty(DOUBLE, key, label, String.valueOf(defaultValue),
+                        String.valueOf(min), String.valueOf(max), String.valueOf(step != null ? step : 0.1), ""));
+            case PropertyDef.BooleanProp(String key, String label, boolean defaultValue) -> propertyRows
+                    .add(new MutableProperty(BOOLEAN, key, label, String.valueOf(defaultValue), "", "", "", ""));
+            case PropertyDef.StringProp(String key, String label, String defaultValue) ->
+                propertyRows.add(new MutableProperty(STRING, key, label, defaultValue, "", "", "", ""));
+            case PropertyDef.StringListProp(String key, String label, String defaultValue, Set<String> values) ->
+                propertyRows.add(new MutableProperty(STRING_LIST, key, label, defaultValue, "", "", "",
+                        String.join(",", values)));
             }
         }
 
@@ -417,31 +432,31 @@ public class RuleEditorDialog extends Dialog<Void> {
             List<ActionDef> actions = stateDef.actions() != null ? new ArrayList<>(stateDef.actions()) : List.of();
             MutableState ms = switch (stateDef) {
             case StateDef.AlwaysTransition a ->
-                new MutableState(name, "ALWAYS_TRANSITION", "", a.nextState(), actions, "");
+                new MutableState(name, ALWAYS_TRANSITION, "", a.nextState(), actions, "");
             case StateDef.DelayedTransition d ->
-                new MutableState(name, "DELAYED_TRANSITION", String.valueOf(d.delay()), d.wrappedState(), actions, "");
+                new MutableState(name, DELAYED_TRANSITION, String.valueOf(d.delay()), d.wrappedState(), actions, "");
             case StateDef.Countdown c ->
-                new MutableState(name, "COUNTDOWN", String.valueOf(c.ticks()), c.nextState(), actions, "");
+                new MutableState(name, COUNTDOWN, String.valueOf(c.ticks()), c.nextState(), actions, "");
             case StateDef.PseudoRandom pr -> {
                 String ranges = pr.rangeTransitions().stream().map(rt -> rt.min() + "-" + rt.max() + "->" + rt.target())
                         .collect(Collectors.joining("; "));
-                yield new MutableState(name, "PSEUDO_RANDOM", String.valueOf(pr.maxRoll()), "", actions, ranges);
+                yield new MutableState(name, PSEUDO_RANDOM, String.valueOf(pr.maxRoll()), "", actions, ranges);
             }
             case StateDef.DieRolling dr -> {
                 String rangesText = dr.rangeTransitions().stream()
                         .map(rt -> rt.min() + "-" + rt.max() + "->" + rt.target()).collect(Collectors.joining("; "));
-                yield new MutableState(name, "DIE_ROLLING", dr.dice(), "", actions, rangesText);
+                yield new MutableState(name, DIE_ROLLING, dr.dice(), "", actions, rangesText);
             }
             case StateDef.Conditional cond -> {
                 String number = cond.condition() + ":" + cond.threshold();
                 String targetState = cond.trueState() + (cond.falseState() != null ? "," + cond.falseState() : "");
-                yield new MutableState(name, "CONDITIONAL", number, targetState, actions, "");
+                yield new MutableState(name, CONDITIONAL, number, targetState, actions, "");
             }
-            case StateDef.NeverTransition _ -> new MutableState(name, "NEVER_TRANSITION", "", "", actions, "");
+            case StateDef.NeverTransition _ -> new MutableState(name, NEVER_TRANSITION, "", "", actions, "");
             case StateDef.NoteBased nb -> {
                 String rangesText = nb.noteTransitions().stream().map(rt -> rt.notes() + "->" + rt.target())
                         .collect(Collectors.joining("; "));
-                yield new MutableState(name, "NOTE_BASED", "", "", actions, rangesText);
+                yield new MutableState(name, NOTE_BASED, "", "", actions, rangesText);
             }
             };
             if (stateDef.x() != null && stateDef.y() != null) {
@@ -521,11 +536,11 @@ public class RuleEditorDialog extends Dialog<Void> {
     }
 
     private static RuleDefinition createStarterTemplate() {
-        return new RuleDefinition("customEchoRule", "playAndHold",
+        return new RuleDefinition("customEchoRule", PLAY_AND_HOLD,
                 List.of(new PropertyDef.IntProp("holdTicks", "Hold Ticks:", 8, 1, 128, 1)),
                 Map.of("play",
-                        new StateDef.AlwaysTransition(List.of(new ActionDef("PLAY_CHORD", Map.of())), "playAndHold"),
-                        "playAndHold", new StateDef.DelayedTransition("$holdTicks", "play")));
+                        new StateDef.AlwaysTransition(List.of(new ActionDef(PLAY_CHORD, Map.of())), PLAY_AND_HOLD),
+                        PLAY_AND_HOLD, new StateDef.DelayedTransition("$holdTicks", "play")));
     }
 
     private void openActionsEditor(MutableState st, Runnable onUpdated) {
@@ -540,6 +555,7 @@ public class RuleEditorDialog extends Dialog<Void> {
 
     // --- Interactive State Graph ---
     private class StateGraphPane extends BorderPane {
+        private static final String ARROW = "' -> '";
         private static final double RX = 68;
         private static final double RY = 34;
         private static final double MIN_ZOOM = 0.35;
@@ -637,7 +653,7 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
 
         private void setZoom(double newZoom) {
-            zoomFactor = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
+            zoomFactor = Math.clamp(newZoom, MIN_ZOOM, MAX_ZOOM);
             canvas.setScaleX(zoomFactor);
             canvas.setScaleY(zoomFactor);
             zoomLabel.setText(Math.round(zoomFactor * 100) + "%");
@@ -684,11 +700,11 @@ public class RuleEditorDialog extends Dialog<Void> {
 
             if (canvasW > visibleCanvasW) {
                 double hVal = (centerX - visibleCanvasW / 2.0) / (canvasW - visibleCanvasW);
-                scrollPane.setHvalue(Math.max(0.0, Math.min(1.0, hVal)));
+                scrollPane.setHvalue(Math.clamp(hVal, 0.0, 1.0));
             }
             if (canvasH > visibleCanvasH) {
                 double vVal = (centerY - visibleCanvasH / 2.0) / (canvasH - visibleCanvasH);
-                scrollPane.setVvalue(Math.max(0.0, Math.min(1.0, vVal)));
+                scrollPane.setVvalue(Math.clamp(vVal, 0.0, 1.0));
             }
         }
 
@@ -712,7 +728,7 @@ public class RuleEditorDialog extends Dialog<Void> {
 
             for (MutableState src : stateRows) {
                 switch (src.type) {
-                case "PSEUDO_RANDOM", "DIE_ROLLING" -> {
+                case PSEUDO_RANDOM, DIE_ROLLING -> {
                     for (RangeTransition rt : MutableState.parseRanges(src.rangesText)) {
                         MutableState dst = byName.get(rt.target());
                         if (dst != null) {
@@ -723,7 +739,7 @@ public class RuleEditorDialog extends Dialog<Void> {
                         }
                     }
                 }
-                case "NOTE_BASED" -> {
+                case NOTE_BASED -> {
                     for (NoteTransition nt : MutableState.parseNoteTransitions(src.rangesText)) {
                         MutableState dst = byName.get(nt.target());
                         if (dst != null) {
@@ -734,31 +750,29 @@ public class RuleEditorDialog extends Dialog<Void> {
                         }
                     }
                 }
-                case "CONDITIONAL" -> {
-                    if (src.targetState != null && !src.targetState.isBlank()) {
-                        List<String> targets = List.of(src.targetState.split(",", 2));
-                        String trueName = targets.getFirst().trim();
-                        MutableState dstTrue = byName.get(trueName);
-                        if (dstTrue != null) {
-                            drawArrow(src, dstTrue, "true", () -> {
-                                String rem = targets.size() > 1 ? "," + targets.get(1).trim() : "";
-                                src.targetState = rem;
+                case String s when CONDITIONAL.equals(s) && (src.targetState != null && !src.targetState.isBlank()) -> {
+                    List<String> targets = List.of(src.targetState.split(",", 2));
+                    String trueName = targets.getFirst().trim();
+                    MutableState dstTrue = byName.get(trueName);
+                    if (dstTrue != null) {
+                        drawArrow(src, dstTrue, "true", () -> {
+                            String rem = targets.size() > 1 ? "," + targets.get(1).trim() : "";
+                            src.targetState = rem;
+                            redraw();
+                        });
+                    }
+                    if (targets.size() > 1 && !targets.get(1).trim().isEmpty()) {
+                        String falseName = targets.get(1).trim();
+                        MutableState dstFalse = byName.get(falseName);
+                        if (dstFalse != null) {
+                            drawArrow(src, dstFalse, "false", () -> {
+                                src.targetState = trueName;
                                 redraw();
                             });
                         }
-                        if (targets.size() > 1 && !targets.get(1).trim().isEmpty()) {
-                            String falseName = targets.get(1).trim();
-                            MutableState dstFalse = byName.get(falseName);
-                            if (dstFalse != null) {
-                                drawArrow(src, dstFalse, "false", () -> {
-                                    src.targetState = trueName;
-                                    redraw();
-                                });
-                            }
-                        }
                     }
                 }
-                case "NEVER_TRANSITION" -> {
+                case NEVER_TRANSITION -> {
                     // Terminal state: no outgoing transitions
                 }
                 default -> {
@@ -766,8 +780,8 @@ public class RuleEditorDialog extends Dialog<Void> {
                         MutableState dst = byName.get(src.targetState.trim());
                         if (dst != null) {
                             String lbl = switch (src.type) {
-                            case "DELAYED_TRANSITION" -> "delay " + src.numberOrPlaceholder;
-                            case "COUNTDOWN" -> "count " + src.numberOrPlaceholder;
+                            case DELAYED_TRANSITION -> "delay " + src.numberOrPlaceholder;
+                            case COUNTDOWN -> "count " + src.numberOrPlaceholder;
                             default -> "next";
                             };
                             drawArrow(src, dst, lbl, () -> {
@@ -907,7 +921,7 @@ public class RuleEditorDialog extends Dialog<Void> {
 
         private void connectStates(MutableState src, MutableState dst) {
             switch (src.type) {
-            case "PSEUDO_RANDOM", "DIE_ROLLING" -> {
+            case PSEUDO_RANDOM, DIE_ROLLING -> {
                 TextInputDialog dialog = new TextInputDialog("1-5");
                 dialog.initOwner(getDialogPane().getScene().getWindow());
                 dialog.setTitle("Range Transition");
@@ -920,7 +934,7 @@ public class RuleEditorDialog extends Dialog<Void> {
                     setStatus("Added transition " + entry, false);
                 });
             }
-            case "NOTE_BASED" -> {
+            case NOTE_BASED -> {
                 TextInputDialog dialog = new TextInputDialog("60, 64, 67");
                 dialog.initOwner(getDialogPane().getScene().getWindow());
                 dialog.setTitle("Note-Based Transition");
@@ -933,21 +947,21 @@ public class RuleEditorDialog extends Dialog<Void> {
                     setStatus("Added transition " + entry, false);
                 });
             }
-            case "CONDITIONAL" -> {
+            case CONDITIONAL -> {
                 if (src.targetState == null || src.targetState.isBlank()) {
                     src.targetState = dst.name;
-                    setStatus("Set 'true' branch of '" + src.name + "' -> '" + dst.name + "'", false);
+                    setStatus("Set 'true' branch of '" + src.name + ARROW + dst.name + "'", false);
                 } else {
                     String trueTarget = src.targetState.split(",", 2)[0].trim();
                     src.targetState = trueTarget + "," + dst.name;
-                    setStatus("Set 'false' branch of '" + src.name + "' -> '" + dst.name + "'", false);
+                    setStatus("Set 'false' branch of '" + src.name + ARROW + dst.name + "'", false);
                 }
             }
-            case "NEVER_TRANSITION" ->
+            case NEVER_TRANSITION ->
                 setStatus("'" + src.name + "' is NEVER_TRANSITION and cannot have outgoing arrows.", true);
             default -> {
                 src.targetState = dst.name;
-                setStatus("Connected '" + src.name + "' -> '" + dst.name + "'", false);
+                setStatus("Connected '" + src.name + ARROW + dst.name + "'", false);
             }
             }
         }
@@ -981,8 +995,8 @@ public class RuleEditorDialog extends Dialog<Void> {
                     setStatus("State '" + trimmed + "' already exists.", true);
                     return;
                 }
-                MutableState st = new MutableState(trimmed, "ALWAYS_TRANSITION", "16", "",
-                        List.of(new ActionDef("PLAY_CHORD", Map.of())), "");
+                MutableState st = new MutableState(trimmed, ALWAYS_TRANSITION, "16", "",
+                        List.of(new ActionDef(PLAY_CHORD, Map.of())), "");
                 st.x = x;
                 st.y = y;
                 stateRows.add(st);
@@ -1088,7 +1102,7 @@ public class RuleEditorDialog extends Dialog<Void> {
                 if (oldName.equals(s.name)) {
                     s.name = newName;
                 }
-                if ("CONDITIONAL".equals(s.type) && s.targetState != null && !s.targetState.isBlank()) {
+                if (CONDITIONAL.equals(s.type) && s.targetState != null && !s.targetState.isBlank()) {
                     s.targetState = Arrays.stream(s.targetState.split(",", 2)).map(String::trim)
                             .map(t -> oldName.equals(t) ? newName : t).collect(Collectors.joining(","));
                 } else if (oldName.equals(s.targetState)) {
@@ -1112,13 +1126,13 @@ public class RuleEditorDialog extends Dialog<Void> {
 
         private String abbreviateType(String type) {
             return switch (type) {
-            case "ALWAYS_TRANSITION" -> "Always";
-            case "DELAYED_TRANSITION" -> "Delayed";
-            case "PSEUDO_RANDOM" -> "Random";
-            case "DIE_ROLLING" -> "Dice";
-            case "NOTE_BASED" -> "Notes";
-            case "NEVER_TRANSITION" -> "Terminal";
-            case "COUNTDOWN" -> "Countdown";
+            case ALWAYS_TRANSITION -> "Always";
+            case DELAYED_TRANSITION -> "Delayed";
+            case PSEUDO_RANDOM -> "Random";
+            case DIE_ROLLING -> "Dice";
+            case NOTE_BASED -> "Notes";
+            case NEVER_TRANSITION -> "Terminal";
+            case COUNTDOWN -> "Countdown";
             default -> type;
             };
         }
@@ -1126,7 +1140,14 @@ public class RuleEditorDialog extends Dialog<Void> {
 
     // --- Mutable Row Models & ListCells ---
     private static class MutableProperty {
-        String type, key, label, defaultVal, min, max, step, listValues;
+        String type;
+        String key;
+        String label;
+        String defaultVal;
+        String min;
+        String max;
+        String step;
+        String listValues;
 
         MutableProperty(String type, String key, String label, String defaultVal, String min, String max, String step,
                 String listValues) {
@@ -1144,19 +1165,23 @@ public class RuleEditorDialog extends Dialog<Void> {
             return switch (type) {
             case "INT" -> new PropertyDef.IntProp(key, label, Integer.parseInt(defaultVal), Integer.parseInt(min),
                     Integer.parseInt(max), step.isBlank() ? 1 : Integer.parseInt(step));
-            case "DOUBLE" -> new PropertyDef.DoubleProp(key, label, Double.parseDouble(defaultVal),
+            case DOUBLE -> new PropertyDef.DoubleProp(key, label, Double.parseDouble(defaultVal),
                     Double.parseDouble(min), Double.parseDouble(max), step.isBlank() ? 0.1 : Double.parseDouble(step));
-            case "BOOLEAN" -> new PropertyDef.BooleanProp(key, label, Boolean.parseBoolean(defaultVal));
-            case "STRING" -> new PropertyDef.StringProp(key, label, defaultVal);
-            case "STRING_LIST" -> new PropertyDef.StringListProp(key, label, defaultVal,
-                    new LinkedHashSet<>(Arrays.asList(listValues.split("\s*,\s*"))));
+            case BOOLEAN -> new PropertyDef.BooleanProp(key, label, Boolean.parseBoolean(defaultVal));
+            case STRING -> new PropertyDef.StringProp(key, label, defaultVal);
+            case STRING_LIST -> new PropertyDef.StringListProp(key, label, defaultVal,
+                    new LinkedHashSet<>(Arrays.stream(listValues.split(",")).map(String::strip).toList()));
             default -> throw new IllegalArgumentException("Unsupported property type: " + type);
             };
         }
     }
 
     private static class MutableState {
-        String name, type, numberOrPlaceholder, targetState, rangesText;
+        String name;
+        String  type;
+        String  numberOrPlaceholder;
+        String  targetState;
+        String  rangesText;
         List<ActionDef> actions;
         double x = -1;
         double y = -1;
@@ -1179,20 +1204,19 @@ public class RuleEditorDialog extends Dialog<Void> {
             Double savedY = (y >= 0) ? Math.round(y * 10.0) / 10.0 : null;
 
             return switch (type) {
-            case "ALWAYS_TRANSITION" ->
+            case ALWAYS_TRANSITION ->
                 new StateDef.AlwaysTransition(immutableActions, targetState.trim(), savedX, savedY);
-            case "DELAYED_TRANSITION" ->
+            case DELAYED_TRANSITION ->
                 new StateDef.DelayedTransition(numericArg, immutableActions, targetState.trim(), savedX, savedY);
-            case "COUNTDOWN" ->
-                new StateDef.Countdown(numericArg, immutableActions, targetState.trim(), savedX, savedY);
-            case "PSEUDO_RANDOM" ->
+            case COUNTDOWN -> new StateDef.Countdown(numericArg, immutableActions, targetState.trim(), savedX, savedY);
+            case PSEUDO_RANDOM ->
                 new StateDef.PseudoRandom(numericArg, immutableActions, parseRanges(rangesText), savedX, savedY);
-            case "NEVER_TRANSITION" -> new StateDef.NeverTransition(immutableActions, savedX, savedY);
-            case "DIE_ROLLING" -> new StateDef.DieRolling(numberOrPlaceholder.trim(), immutableActions,
+            case NEVER_TRANSITION -> new StateDef.NeverTransition(immutableActions, savedX, savedY);
+            case DIE_ROLLING -> new StateDef.DieRolling(numberOrPlaceholder.trim(), immutableActions,
                     parseRanges(rangesText), savedX, savedY);
-            case "NOTE_BASED" ->
+            case NOTE_BASED ->
                 new StateDef.NoteBased(immutableActions, parseNoteTransitions(rangesText), savedX, savedY);
-            case "CONDITIONAL" -> {
+            case CONDITIONAL -> {
                 List<String> condParts = List.of(numberOrPlaceholder.split(":", 2));
                 String condName = condParts.getFirst().trim();
                 Object thresh = 0;
@@ -1266,7 +1290,7 @@ public class RuleEditorDialog extends Dialog<Void> {
                 return;
             }
             ComboBox<String> typeBox = new ComboBox<>(
-                    FXCollections.observableArrayList("INT", "DOUBLE", "BOOLEAN", "STRING", "STRING_LIST"));
+                    FXCollections.observableArrayList("INT", DOUBLE, BOOLEAN, STRING, STRING_LIST));
             typeBox.setPrefWidth(115);
             typeBox.setValue(item.type);
             typeBox.setOnAction(_ -> item.type = typeBox.getValue());

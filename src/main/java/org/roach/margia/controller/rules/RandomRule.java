@@ -45,27 +45,9 @@ public class RandomRule extends AbstractMusicianRule {
         }
     }
 
-    private int getMaxChordStringLength() {
-        return ((Number) musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(MAX_CHORD_STRING_LENGTH,
-                5)).intValue();
-    }
-
     private int getRestsBetweenChordStrings() {
         return ((Number) musician.getOptions().getRuleOptions()
                 .getRuleSpecificOptionOrDefault(RESTS_BETWEEN_CHORD_STRINGS, 1)).intValue();
-    }
-
-    private int getChordSize() {
-        return ((Number) musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(CHORD_SIZE, 1))
-                .intValue();
-    }
-
-    private boolean isSilentWhenHearing() {
-        Object val = musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(SILENT_WHEN_HEARING, true);
-        if (val instanceof Boolean b) {
-            return b;
-        }
-        return Boolean.parseBoolean(String.valueOf(val));
     }
 
     private static boolean isSilence(MusicianMessage msg) {
@@ -105,7 +87,7 @@ public class RandomRule extends AbstractMusicianRule {
             return List.of(msg -> {
                 boolean onlySilence = heardOnlySilence(msg);
                 boolean yieldToOthers = isSilentWhenHearing();
-                
+
                 if (!yieldToOthers && !onlySilence) {
                     logger.atDebug().log("{}: heard other musician(s), staying silent", musician.getId());
                     return Collections.emptyList();
@@ -142,6 +124,25 @@ public class RandomRule extends AbstractMusicianRule {
                 }
             }
             return this;
+        }
+
+        private int getMaxChordStringLength() {
+            return ((Number) musician.getOptions().getRuleOptions()
+                    .getRuleSpecificOptionOrDefault(MAX_CHORD_STRING_LENGTH, 5)).intValue();
+        }
+
+        private int getChordSize() {
+            return ((Number) musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(CHORD_SIZE, 1))
+                    .intValue();
+        }
+
+        private boolean isSilentWhenHearing() {
+            Object val = musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(SILENT_WHEN_HEARING,
+                    true);
+            if (val instanceof Boolean b) {
+                return b;
+            }
+            return Boolean.parseBoolean(String.valueOf(val));
         }
     }
 

@@ -17,8 +17,8 @@ import javafx.scene.paint.Color;
  * {@code foo(Foo f)} for a setter.
  */
 public class UiOptions {
-    private BooleanProperty showNumbers = new SimpleBooleanProperty(true);
-    private ObjectProperty<Color> backgroundColor = new SimpleObjectProperty<>(Color.BLUE);
+    private final BooleanProperty showNumbers = new SimpleBooleanProperty(true);
+    private final ObjectProperty<Color> backgroundColor = new SimpleObjectProperty<>(Color.BLUE);
     private double gravity = DEFAULT_GRAVITATIONAL_CONSTANT;
     private final IntegerProperty edgeLength = new SimpleIntegerProperty(DEFAULT_EDGE_LENGTH);
     private double windSpeed = DEFAULT_WINDSPEED;

@@ -356,7 +356,7 @@ class OptionsWindow extends BorderPane {
                     }
                     try {
                         return Math.clamp(Long.parseLong(text.trim()), min, max);
-                    } catch (NumberFormatException e) {
+                    } catch (NumberFormatException _) {
                         return getValue() != null ? getValue() : initialValue;
                     }
                 }

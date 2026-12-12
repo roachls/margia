@@ -32,7 +32,7 @@ public class SwitchableTimingSource implements TimingSource {
 
         this.usingExternalTiming.set(startExternal);
         this.usingExternalTiming.addListener((_, _, useExternal) -> {
-            switchTo(useExternal ? externalSource : internalSource);
+            switchTo(useExternal.booleanValue() ? externalSource : internalSource);
         });
     }
 
