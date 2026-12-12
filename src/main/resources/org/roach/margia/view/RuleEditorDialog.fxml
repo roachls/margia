@@ -160,18 +160,15 @@
 																		<Label prefWidth="165.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
 																			text="State Type" />
-																		<Label prefWidth="135.0"
+																		<Label prefWidth="195.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Ticks / Dice / Cond" />
-																		<Label prefWidth="130.0"
-																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Next / True,False" />
-																		<Label prefWidth="180.0"
+																			text="Parameters" />
+																		<Label prefWidth="205.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
 																			text="Actions" />
-																		<Label prefWidth="200.0"
+																		<Label prefWidth="225.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Ranges" />
+																			text="Transitions" />
 																	</children>
 																</HBox>
 																<ListView fx:id="stateListView"
