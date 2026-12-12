@@ -1178,10 +1178,10 @@ public class RuleEditorDialog extends Dialog<Void> {
 
     private static class MutableState {
         String name;
-        String  type;
-        String  numberOrPlaceholder;
-        String  targetState;
-        String  rangesText;
+        String type;
+        String numberOrPlaceholder;
+        String targetState;
+        String rangesText;
         List<ActionDef> actions;
         double x = -1;
         double y = -1;
@@ -1197,8 +1197,6 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
 
         StateDef toStateDef() {
-            Object numericArg = numberOrPlaceholder.startsWith("$") ? numberOrPlaceholder
-                    : (numberOrPlaceholder.isBlank() ? 0 : Integer.parseInt(numberOrPlaceholder.trim()));
             List<ActionDef> immutableActions = List.copyOf(actions);
             Double savedX = (x >= 0) ? Math.round(x * 10.0) / 10.0 : null;
             Double savedY = (y >= 0) ? Math.round(y * 10.0) / 10.0 : null;
@@ -1207,10 +1205,11 @@ public class RuleEditorDialog extends Dialog<Void> {
             case ALWAYS_TRANSITION ->
                 new StateDef.AlwaysTransition(immutableActions, targetState.trim(), savedX, savedY);
             case DELAYED_TRANSITION ->
-                new StateDef.DelayedTransition(numericArg, immutableActions, targetState.trim(), savedX, savedY);
-            case COUNTDOWN -> new StateDef.Countdown(numericArg, immutableActions, targetState.trim(), savedX, savedY);
+                new StateDef.DelayedTransition(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
+            case COUNTDOWN ->
+                new StateDef.Countdown(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
             case PSEUDO_RANDOM ->
-                new StateDef.PseudoRandom(numericArg, immutableActions, parseRanges(rangesText), savedX, savedY);
+                new StateDef.PseudoRandom(parseNumericArg(), immutableActions, parseRanges(rangesText), savedX, savedY);
             case NEVER_TRANSITION -> new StateDef.NeverTransition(immutableActions, savedX, savedY);
             case DIE_ROLLING -> new StateDef.DieRolling(numberOrPlaceholder.trim(), immutableActions,
                     parseRanges(rangesText), savedX, savedY);
@@ -1232,6 +1231,14 @@ public class RuleEditorDialog extends Dialog<Void> {
             }
             default -> throw new IllegalArgumentException("Unsupported state type: " + type);
             };
+        }
+
+        private Object parseNumericArg() {
+            String trimmed = numberOrPlaceholder.trim();
+            if (trimmed.startsWith("$")) {
+                return trimmed;
+            }
+            return trimmed.isEmpty() ? 0 : Integer.parseInt(trimmed);
         }
 
         private static List<RangeTransition> parseRanges(String text) {
