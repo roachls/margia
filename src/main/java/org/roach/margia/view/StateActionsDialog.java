@@ -22,6 +22,8 @@ import javafx.stage.Window;
  */
 public class StateActionsDialog extends Dialog<List<ActionDef>> {
 
+    private static final String FX_FONT_WEIGHT_BOLD = "-fx-font-weight: bold;";
+
     private static final class MutableAction {
         final String type;
         final Map<String, String> params = new LinkedHashMap<>();
@@ -55,7 +57,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
                 } else {
                     try {
                         converted.put(entry.getKey(), Integer.parseInt(raw));
-                    } catch (NumberFormatException e) {
+                    } catch (NumberFormatException _) {
                         converted.put(entry.getKey(), raw);
                     }
                 }
@@ -96,7 +98,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
         }
 
         Button addBtn = new Button("+ Add Action");
-        addBtn.setStyle("-fx-font-weight: bold;");
+        addBtn.setStyle(FX_FONT_WEIGHT_BOLD);
         addBtn.setOnAction(_ -> {
             String chosen = actionPicker.getValue();
             if (chosen != null && !chosen.isBlank()) {
@@ -118,7 +120,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
 
         configureTable();
 
-        paramHeaderLabel.setStyle("-fx-font-weight: bold;");
+        paramHeaderLabel.setStyle(FX_FONT_WEIGHT_BOLD);
         paramEditorGrid.setHgap(10);
         paramEditorGrid.setVgap(8);
         paramEditorGrid.setPadding(new Insets(8));
@@ -203,7 +205,7 @@ public class StateActionsDialog extends Dialog<List<ActionDef>> {
         int row = 0;
         for (ActionParamSpec spec : specs) {
             Label nameLbl = new Label(spec.name() + ":");
-            nameLbl.setStyle("-fx-font-weight: bold;");
+            nameLbl.setStyle(FX_FONT_WEIGHT_BOLD);
 
             TextField valueField = new TextField(selected.params.getOrDefault(spec.name(), spec.defaultValue()));
             valueField.setPrefWidth(150);

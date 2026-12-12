@@ -19,6 +19,8 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
  * user-defined YAML {@link MusicianRule} implementations.
  */
 public class RuleRepository {
+    private static final String YAML = ".yaml";
+
     private static final Logger LOGGER = LoggerFactory.getLogger(RuleRepository.class);
 
     private final Path rulesDir;
@@ -138,7 +140,7 @@ public class RuleRepository {
             throw new IllegalArgumentException("Rule name must not be blank");
         }
         Files.createDirectories(rulesDir);
-        String sanitizedFileName = definition.name().replaceAll("[^a-zA-Z0-9._-]", "_") + ".yaml";
+        String sanitizedFileName = definition.name().replaceAll("[^a-zA-Z0-9._-]", "_") + YAML;
         Path targetFile = rulesDir.resolve(sanitizedFileName);
 
         yamlMapper.writeValue(targetFile.toFile(), definition);
@@ -158,7 +160,7 @@ public class RuleRepository {
         if (!externalRules.containsKey(ruleName)) {
             return false;
         }
-        String sanitizedFileName = ruleName.replaceAll("[^a-zA-Z0-9._-]", "_") + ".yaml";
+        String sanitizedFileName = ruleName.replaceAll("[^a-zA-Z0-9._-]", "_") + YAML;
         Path targetFile = rulesDir.resolve(sanitizedFileName);
         Files.deleteIfExists(targetFile);
         externalRules.remove(ruleName);
@@ -277,7 +279,7 @@ public class RuleRepository {
         if (!Files.isRegularFile(path))
             return false;
         String lower = path.getFileName().toString().toLowerCase();
-        return lower.endsWith(".yaml") || lower.endsWith(".yml");
+        return lower.endsWith(YAML) || lower.endsWith(".yml");
     }
 
     /**

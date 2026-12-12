@@ -190,7 +190,7 @@ public class MusicianComponent extends Group implements PropertyChangeListener {
                 panValue = width == 0 ? 63 : (int) Math.clamp(127d * normalizedX / width, 0, 127);
             }
             if (lastSentStereoCC != panValue) {
-                panValue = lastSentStereoCC;
+                lastSentStereoCC = panValue;
                 MidiController.getInstance().sendControlChange(musician.getOptions().getDeviceName(),
                         musician.getChannel(), Options.getInstance().getMidiOptions().getPanController(), panValue);
             }
@@ -198,7 +198,7 @@ public class MusicianComponent extends Group implements PropertyChangeListener {
     }
 
     @Override
-    @SuppressWarnings("java:S1301")
+    @SuppressWarnings({ "java:S3776", "java:S1301" })
     public void propertyChange(PropertyChangeEvent evt) {
         Platform.runLater(() -> {
             var brightness = new AtomicReference<>(1.0);

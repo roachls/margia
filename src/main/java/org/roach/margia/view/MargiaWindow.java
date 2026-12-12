@@ -672,23 +672,13 @@ public class MargiaWindow extends Stage {
         boolean complete = false;
         boolean ctrl = e.isControlDown();
         boolean shift = e.isShiftDown();
-        switch (e.getCode()) {
-        case ESCAPE -> {
-            agentPanel.deselectAll();
-            complete = true;
-        }
-        case DELETE -> {
-            agentPanel.new DeleteSelectedCommand().execute();
-            complete = true;
-        }
-        case A -> {
-            if (ctrl) {
+        if (ctrl) {
+            switch (e.getCode()) {
+            case A -> {
                 agentPanel.selectAll();
                 complete = true;
             }
-        }
-        case C -> {
-            if (ctrl) {
+            case C -> {
                 if (shift) {
                     agentPanel.copySelectedComponentOptions();
                 } else {
@@ -696,15 +686,11 @@ public class MargiaWindow extends Stage {
                 }
                 complete = true;
             }
-        }
-        case M -> {
-            if (ctrl) {
+            case M -> {
                 agentPanel.new ToggleMuteSelectedCommand().execute();
                 complete = true;
             }
-        }
-        case V -> {
-            if (ctrl) {
+            case V -> {
                 if (shift) {
                     onPasteParamsClicked();
                 } else {
@@ -712,54 +698,58 @@ public class MargiaWindow extends Stage {
                 }
                 complete = true;
             }
-        }
-        case S -> {
-            if (ctrl) {
+            case S -> {
                 saveSettingsToFile();
                 complete = true;
             }
-        }
-        case O -> {
-            if (ctrl) {
+            case O -> {
                 openSettingsFromFileUserPrompt();
                 complete = true;
             }
-        }
-        case F11 -> {
-            if (fullScreen) {
-                rootLayout.setTop(topContainer);
-                toolbar.setVisible(true);
-                toolbar.setManaged(true);
-            } else {
-                rootLayout.setTop(null);
-                toolbar.setVisible(false);
-                toolbar.setManaged(false);
-            }
-            fullScreen = !fullScreen;
-            setFullScreen(fullScreen);
-            complete = true;
-        }
-        case SPACE -> {
-            if (ctrl) {
+            case SPACE -> {
                 transportPanel.toggleStartStop();
                 complete = true;
             }
-        }
-        case L -> {
-            if (ctrl) {
+            case L -> {
                 agentPanel.new ToggleSelectedListeningCommand().execute();
                 complete = true;
             }
-        }
-        case Z -> {
-            if (ctrl) {
+            case Z -> {
                 CommandCaretaker.undo();
                 complete = true;
             }
-        }
-        default -> {
-            // do nothing
-        }
+            default -> {
+                // do nothing
+            }
+            }
+        } else {
+            switch (e.getCode()) {
+            case ESCAPE -> {
+                agentPanel.deselectAll();
+                complete = true;
+            }
+            case DELETE -> {
+                agentPanel.new DeleteSelectedCommand().execute();
+                complete = true;
+            }
+            case F11 -> {
+                if (fullScreen) {
+                    rootLayout.setTop(topContainer);
+                    toolbar.setVisible(true);
+                    toolbar.setManaged(true);
+                } else {
+                    rootLayout.setTop(null);
+                    toolbar.setVisible(false);
+                    toolbar.setManaged(false);
+                }
+                fullScreen = !fullScreen;
+                setFullScreen(fullScreen);
+                complete = true;
+            }
+            default -> {
+                // do nothing
+            }
+            }
         }
         if (complete) {
             e.consume();

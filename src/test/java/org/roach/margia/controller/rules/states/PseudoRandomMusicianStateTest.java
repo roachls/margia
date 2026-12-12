@@ -61,7 +61,6 @@ class PseudoRandomMusicianStateTest {
                 () -> baseState.withStateTransition(minTooHigh, throwawayState));
         assertTrue(baseState.getStateMap().isEmpty());
         assertThat(ex, isA(IllegalArgumentException.class));
-        ex = null;
         var maxTooHigh = new NumericRange(15, 40);
         ex = assertThrows(IllegalArgumentException.class,
                 () -> baseState.withStateTransition(maxTooHigh, throwawayState));

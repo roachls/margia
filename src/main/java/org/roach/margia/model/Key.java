@@ -12,21 +12,6 @@ import org.roach.margia.storage.Options;
 public interface Key {
     RandomHolder randomHolder = new RandomHolder();
 
-    class RandomHolder {
-        private Random random = new Random();
-        private long seed;
-
-        void setRandomSeed(long seed) {
-            this.seed = seed;
-            random.setSeed(seed);
-        }
-
-        void reset() {
-            this.random = new Random();
-            random.setSeed(seed);
-        }
-    }
-
     static final List<Integer> MAJOR_INTERVALS = List.of(2, 2, 1, 2, 2, 2, 1);
     static final List<Integer> PENTATONIC_INTERVALS = List.of(2, 2, 3, 2, 3);
     static final List<Integer> CHROMATIC_INTERVALS = List.of(1);

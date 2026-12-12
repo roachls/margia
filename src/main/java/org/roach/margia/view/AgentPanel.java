@@ -60,7 +60,7 @@ public class AgentPanel extends Pane {
     private static final Random RANDOM = new SecureRandom();
 
     private static final double SELECTION_LINE_WIDTH = 2.0;
-    private static final double[] SELECTION_LINE_DASHES = new double[] { 10.0, 10.0 };
+    private static final double[] SELECTION_LINE_DASHES = { 10.0, 10.0 };
     private static final Font LOCK_FONT = Font.font("SansSerif", 14);
 
     private final ObservableList<Musician> selectedMusicians = FXCollections.observableArrayList();
@@ -82,7 +82,6 @@ public class AgentPanel extends Pane {
     private final Rotate cameraRotateX = new Rotate(-20, Rotate.X_AXIS);
     private final Rotate cameraRotateY = new Rotate(0, Rotate.Y_AXIS);
     private final PerspectiveCamera camera = new PerspectiveCamera(true);
-    private SubScene subScene;
 
     @FXML
     private Canvas backgroundCanvas;
@@ -187,6 +186,7 @@ public class AgentPanel extends Pane {
     }
 
     private void setup3DScene() {
+        SubScene subScene;
         setFocusTraversable(true);
 
         buildBoundsGuide();
@@ -383,7 +383,7 @@ public class AgentPanel extends Pane {
 
         if (!ripples.isEmpty()) {
             gc.save();
-            gc.setLineDashes(null);
+            gc.setLineDashes();
 
             double fovRad = Math.toRadians(camera.getFieldOfView());
             double focalLength = (h / 2.0) / Math.tan(fovRad / 2.0);
@@ -566,11 +566,6 @@ public class AgentPanel extends Pane {
         var edge = new Edge(source, target, idealLength);
         edges.add(edge);
         edgeLayer.getChildren().add(edge.group);
-    }
-
-    private void removeEdgeInternal(Edge edge) {
-        edges.remove(edge);
-        edgeLayer.getChildren().remove(edge.group);
     }
 
     private void updatePhysics() {
@@ -798,6 +793,11 @@ public class AgentPanel extends Pane {
             }
         }
 
+        private void removeEdgeInternal(Edge edge) {
+            edges.remove(edge);
+            edgeLayer.getChildren().remove(edge.group);
+        }
+
         /**
          * Uses JavaFX 3D raycasting (PickResult) to find the clicked MusicianComponent.
          */
@@ -848,11 +848,7 @@ public class AgentPanel extends Pane {
         private void leftMouseButtonReleasedSingleSelection(MouseEvent e) {
             var mc = findMusicianAt(e);
             switch (mode) {
-            case ADD -> {
-                if (mc == null) {
-                    handleAdd(e);
-                }
-            }
+            case EditMode m when m == EditMode.ADD && mc == null -> handleAdd(e);
             case CONNECT -> handleMusicianConnection(mc);
             case MOVE -> handleMusicianMove();
             case SELECT -> {
@@ -1013,17 +1009,13 @@ public class AgentPanel extends Pane {
                 return;
             }
             switch (e.getCode()) {
-            case HOME, R -> {
-                if (!e.isControlDown() && !e.isMetaDown()) {
-                    resetCamera();
-                    e.consume();
-                }
+            case KeyCode kc when (kc == KeyCode.HOME || kc == KeyCode.R) && (!e.isControlDown() && !e.isMetaDown()) -> {
+                resetCamera();
+                e.consume();
             }
-            case O -> {
-                if (!e.isControlDown() && !e.isMetaDown()) {
-                    toggleAutoOrbit();
-                    e.consume();
-                }
+            case KeyCode kc when kc == KeyCode.O && (!e.isControlDown() && !e.isMetaDown()) -> {
+                toggleAutoOrbit();
+                e.consume();
             }
             case EQUALS, PLUS, ADD -> {
                 camera.setTranslateZ(Math.clamp(camera.getTranslateZ() * 0.9, -3500.0, -150.0));
@@ -1033,33 +1025,25 @@ public class AgentPanel extends Pane {
                 camera.setTranslateZ(Math.clamp(camera.getTranslateZ() * 1.1, -3500.0, -150.0));
                 e.consume();
             }
-            case LEFT -> {
-                if (e.isAltDown() || selectedMusicians.isEmpty()) {
-                    autoOrbit = false;
-                    cameraRotateY.setAngle(cameraRotateY.getAngle() - 5.0);
-                    e.consume();
-                }
+            case KeyCode kc when kc == KeyCode.LEFT && (e.isAltDown() || selectedMusicians.isEmpty()) -> {
+                autoOrbit = false;
+                cameraRotateY.setAngle(cameraRotateY.getAngle() - 5.0);
+                e.consume();
             }
-            case RIGHT -> {
-                if (e.isAltDown() || selectedMusicians.isEmpty()) {
-                    autoOrbit = false;
-                    cameraRotateY.setAngle(cameraRotateY.getAngle() + 5.0);
-                    e.consume();
-                }
+            case KeyCode kc when kc == KeyCode.RIGHT && (e.isAltDown() || selectedMusicians.isEmpty()) -> {
+                autoOrbit = false;
+                cameraRotateY.setAngle(cameraRotateY.getAngle() + 5.0);
+                e.consume();
             }
-            case UP -> {
-                if (e.isAltDown() || selectedMusicians.isEmpty()) {
-                    autoOrbit = false;
-                    cameraRotateX.setAngle(Math.clamp(cameraRotateX.getAngle() + 5.0, -89.0, 89.0));
-                    e.consume();
-                }
+            case KeyCode kc when kc == KeyCode.UP && (e.isAltDown() || selectedMusicians.isEmpty()) -> {
+                autoOrbit = false;
+                cameraRotateX.setAngle(Math.clamp(cameraRotateX.getAngle() + 5.0, -89.0, 89.0));
+                e.consume();
             }
-            case DOWN -> {
-                if (e.isAltDown() || selectedMusicians.isEmpty()) {
-                    autoOrbit = false;
-                    cameraRotateX.setAngle(Math.clamp(cameraRotateX.getAngle() - 5.0, -89.0, 89.0));
-                    e.consume();
-                }
+            case KeyCode kc when kc == KeyCode.DOWN && (e.isAltDown() || selectedMusicians.isEmpty()) -> {
+                autoOrbit = false;
+                cameraRotateX.setAngle(Math.clamp(cameraRotateX.getAngle() - 5.0, -89.0, 89.0));
+                e.consume();
             }
             default -> {
                 // Let other keys bubble up to MargiaWindow shortcuts
@@ -1070,10 +1054,6 @@ public class AgentPanel extends Pane {
 
     /**
      * 3D Edge composed of a Cylinder shaft and a custom Cone arrowhead.
-     */
-    /**
-     * 3D curved quadratic Bezier edge composed of segmented Cylinders and an
-     * aligned Cone arrowhead.
      */
     static class Edge {
         private static final int SEGMENTS = 8;
@@ -1618,9 +1598,7 @@ public class AgentPanel extends Pane {
         if (this.copiedComponentOptions == null || this.copiedMusicianOptions == null) {
             return List.of();
         }
-        var selectedComponents = musicianComponents.values().stream()
-                .filter(MusicianComponent::isSelected)
-                .toList();
+        var selectedComponents = musicianComponents.values().stream().filter(MusicianComponent::isSelected).toList();
         for (var comp : selectedComponents) {
             copiedComponentOptions.copyInto(comp.getOptions());
             copiedMusicianOptions.copyInto(comp.getMusician().getOptions());
@@ -1690,13 +1668,13 @@ public class AgentPanel extends Pane {
         final int numCols;
 
         public AddGridCommand(int numRows, int numCols) {
-            super();
-            this.numRows = numRows;
-            this.numCols = numCols;
             if (numRows <= 0)
                 throw new IllegalArgumentException("Must have at least 1 row");
             if (numCols <= 0)
                 throw new IllegalArgumentException("Must have at least 1 column");
+            super();
+            this.numRows = numRows;
+            this.numCols = numCols;
         }
 
         @Override
@@ -1764,9 +1742,9 @@ public class AgentPanel extends Pane {
         final FanDirection direction;
 
         AddFanCommand(int levels, FanDirection direction) {
-            super();
             if (levels < 2 || levels > 10)
                 throw new IllegalArgumentException("Levels must be Between 2 and 10 inclusive");
+            super();
             this.levels = levels;
             this.direction = direction;
         }
@@ -1804,9 +1782,9 @@ public class AgentPanel extends Pane {
         final int n;
 
         AddNMusiciancCommand(int n) {
-            super();
             if (n < 1)
                 throw new IllegalArgumentException("Number of musicians to add must be at least 1");
+            super();
             this.n = n;
         }
 

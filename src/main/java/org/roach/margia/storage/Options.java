@@ -30,11 +30,11 @@ public class Options {
      * Property fired to notify listeners that something has changed
      */
     public static final String DIRTY_PROPERTY = "dirty";
-    private BooleanProperty dirty = new SimpleBooleanProperty();
+    private final BooleanProperty dirty = new SimpleBooleanProperty();
     private Path saveDir;
     private Path filename;
     private static Options INSTANCE;
-    private StoredOptions storedOptions;
+    private final StoredOptions storedOptions;
 
     private Options() {
         this.storedOptions = new StoredOptions();

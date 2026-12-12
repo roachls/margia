@@ -166,7 +166,7 @@ public class MusicianRuleOptionsPanel extends VBox {
 
     private Spinner<Integer> buildIntSpinner(IntProperty prop, Object currentVal) {
         int raw = (currentVal instanceof Number n) ? n.intValue() : prop.defaultValue();
-        int initial = Math.max(prop.min(), Math.min(prop.max(), raw));
+        int initial = Math.clamp(raw, prop.min(), prop.max());
         var spinner = new Spinner<Integer>(prop.min(), prop.max(), initial, prop.step());
         spinner.setEditable(true);
 
@@ -181,7 +181,7 @@ public class MusicianRuleOptionsPanel extends VBox {
 
     private Spinner<Double> buildDoubleSpinner(DoubleProperty prop, Object currentVal) {
         double raw = (currentVal instanceof Number n) ? n.doubleValue() : prop.defaultValue();
-        double initial = Math.max(prop.min(), Math.min(prop.max(), raw));
+        double initial = Math.clamp(raw, prop.min(), prop.max());
         var spinner = new Spinner<Double>(prop.min(), prop.max(), initial, prop.step());
         spinner.setEditable(true);
 
