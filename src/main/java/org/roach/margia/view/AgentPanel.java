@@ -684,6 +684,8 @@ public class AgentPanel extends Pane {
         private Point2D lastMousePos;
         private boolean isOrbiting = false;
         private boolean isPanning = false;
+        private Point3D moveStartPos;
+        private boolean moveStartLocked;
 
         void mousePressed(MouseEvent e) {
             requestFocus(); // Ensure AgentPanel receives keyboard shortcuts
@@ -780,6 +782,8 @@ public class AgentPanel extends Pane {
                 case MOVE -> {
                     mc.setSelected(true);
                     movingComponent = mc;
+                    moveStartPos = mc.getOptions().getPosition();
+                    moveStartLocked = mc.getOptions().isLocked();
                     setCursor(Cursor.MOVE);
                 }
                 default -> {
@@ -791,11 +795,6 @@ public class AgentPanel extends Pane {
                 deselectAllMusicians();
                 dragStart = clickPoint;
             }
-        }
-
-        private void removeEdgeInternal(Edge edge) {
-            edges.remove(edge);
-            edgeLayer.getChildren().remove(edge.group);
         }
 
         /**
@@ -868,27 +867,30 @@ public class AgentPanel extends Pane {
 
         private void handleMusicianMove() {
             if (movingComponent != null) {
+                int id = movingComponent.getMusician().getId();
+                Point3D endPos = movingComponent.getOptions().getPosition();
+
                 movingComponent.getOptions().setLocked(true);
                 movingComponent.setSelected(false);
+                notifyListenersOfSelection();
                 setCursor(Cursor.DEFAULT);
+
+                if (moveStartPos != null && !moveStartPos.equals(endPos)) {
+                    Point3D capturedStart = moveStartPos;
+                    boolean capturedLocked = moveStartLocked;
+                    CommandCaretaker.pushStack(new Memento(new MoveMusicianCommand(id, endPos, true),
+                            List.of(new MoveMusicianCommand(id, capturedStart, capturedLocked))));
+                }
             }
             movingComponent = null;
+            moveStartPos = null;
         }
 
         private void handleMusicianConnection(MusicianComponent target) {
             if (isConnecting && target != null && !target.equals(source)) {
                 isConnecting = false;
-                synchronized (edges) {
-                    edges.stream().filter(edge -> source.equals(edge.source)).filter(edge -> target.equals(edge.target))
-                            .findAny().ifPresentOrElse(connection -> {
-                                connection.source.getMusician().removePeer(connection.target.getMusician());
-                                removeEdgeInternal(connection);
-                            }, () -> {
-                                source.getMusician().addPeer(target.getMusician());
-                                addEdgeInternal(source, target, UiOptions.DEFAULT_EDGE_LENGTH);
-                            });
-                }
-                Options.getInstance().setDirty();
+                new ToggleEdgeCommand(source.getMusician().getId(), target.getMusician().getId(),
+                        UiOptions.DEFAULT_EDGE_LENGTH).execute();
                 source.setSelected(false);
                 this.source = null;
                 startSelection = null;
@@ -907,17 +909,10 @@ public class AgentPanel extends Pane {
         }
 
         private void handleAdd(MouseEvent e) {
-            var musician = Musician.newInstance();
-            var musOpts = musician.getOptions();
-            musOpts.setMuted(true);
-            MusicianList.getInstance().addMusician(musician);
-            numMusicians = MusicianList.getInstance().numMusicians();
-            // Project click offset onto the camera's view plane at Z=0
             double dx = e.getX() - (getWidth() / 2.0);
             double dy = e.getY() - (getHeight() / 2.0);
             Point3D worldPos = cameraPivot.localToParent(dx, dy, 0);
-            addMusicianComponent(musician, worldPos);
-            Options.getInstance().setDirty();
+            new AddSingleMusicianCommand(worldPos).execute();
         }
 
         void mouseDragged(MouseEvent e) {
@@ -1050,6 +1045,11 @@ public class AgentPanel extends Pane {
             }
             }
         }
+    }
+
+    private void removeEdgeInternal(Edge edge) {
+        edges.remove(edge);
+        edgeLayer.getChildren().remove(edge.group);
     }
 
     /**
@@ -1292,6 +1292,58 @@ public class AgentPanel extends Pane {
     }
 
     private record EdgeSnapshot(int sourceId, int targetId, double idealLength) {
+    }
+
+    class AddSingleMusicianCommand implements Command {
+        private final Point3D worldPos;
+
+        AddSingleMusicianCommand(Point3D worldPos) {
+            this.worldPos = worldPos;
+        }
+
+        @Override
+        public void execute(boolean undo) {
+            var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
+                    .map(mc -> mc.getMusician().getId()).toList();
+
+            var musician = Musician.newInstance();
+            musician.getOptions().setMuted(true);
+            MusicianList.getInstance().addMusician(musician);
+            numMusicians = MusicianList.getInstance().numMusicians();
+            var mc = addMusicianComponent(musician, worldPos);
+            Options.getInstance().setDirty();
+
+            if (!undo) {
+                CommandCaretaker.pushStack(new Memento(this,
+                        List.of(_ -> delete(List.of(mc)), new RestoreSelectedCommand(priorSelectionIds))));
+            }
+        }
+    }
+
+    class MoveMusicianCommand implements Command {
+        private final int musicianId;
+        private final Point3D toPos;
+        private final boolean targetLocked;
+
+        MoveMusicianCommand(int musicianId, Point3D toPos, boolean targetLocked) {
+            this.musicianId = musicianId;
+            this.toPos = toPos;
+            this.targetLocked = targetLocked;
+        }
+
+        @Override
+        public void execute(boolean undo) {
+            var mc = musicianComponents.get(musicianId);
+            if (mc == null) {
+                return;
+            }
+            mc.getOptions().setPosition(toPos);
+            mc.getOptions().setLocked(targetLocked);
+            mc.updateLocation();
+            calcEdges();
+            drawOverlayHUD();
+            Options.getInstance().setDirty();
+        }
     }
 
     class LockAllCommand implements Command {
@@ -1733,6 +1785,91 @@ public class AgentPanel extends Pane {
             if (!undo) {
                 CommandCaretaker.pushStack(new Memento(this,
                         List.of(new RestoreSelectedCommand(selectedIds), _ -> restoreEdgesBySnapshot(removedEdges))));
+            }
+        }
+    }
+
+    class ToggleEdgeCommand implements Command {
+        private final int sourceId;
+        private final int targetId;
+        private final double idealLength;
+
+        ToggleEdgeCommand(int sourceId, int targetId, double idealLength) {
+            this.sourceId = sourceId;
+            this.targetId = targetId;
+            this.idealLength = idealLength;
+        }
+
+        @Override
+        public void execute(boolean undo) {
+            var srcMc = musicianComponents.get(sourceId);
+            var tgtMc = musicianComponents.get(targetId);
+            if (srcMc == null || tgtMc == null || srcMc.equals(tgtMc)) {
+                return;
+            }
+
+            Edge existingEdge = null;
+            synchronized (edges) {
+                existingEdge = edges.stream().filter(edge -> srcMc.equals(edge.source) && tgtMc.equals(edge.target))
+                        .findAny().orElse(null);
+
+                if (existingEdge != null) {
+                    double removedLength = existingEdge.idealLength;
+                    existingEdge.source.getMusician().removePeer(existingEdge.target.getMusician());
+                    removeEdgeInternal(existingEdge);
+                    if (!undo) {
+                        var snapshot = List.of(new EdgeSnapshot(sourceId, targetId, removedLength));
+                        CommandCaretaker.pushStack(new Memento(this, List.of(_ -> restoreEdgesBySnapshot(snapshot))));
+                    }
+                } else {
+                    srcMc.getMusician().addPeer(tgtMc.getMusician());
+                    addEdgeInternal(srcMc, tgtMc, idealLength);
+                    if (!undo) {
+                        var snapshot = List.of(new EdgeSnapshot(sourceId, targetId, idealLength));
+                        CommandCaretaker.pushStack(new Memento(this, List.of(_ -> removeEdgesBySnapshot(snapshot))));
+                    }
+                }
+            }
+
+            Options.getInstance().setDirty();
+            calcEdges();
+            drawOverlayHUD();
+        }
+    }
+
+    class AddEdgeCommand implements Command {
+        private final int sourceId;
+        private final int targetId;
+        private final double idealLength;
+
+        AddEdgeCommand(int sourceId, int targetId, double idealLength) {
+            this.sourceId = sourceId;
+            this.targetId = targetId;
+            this.idealLength = idealLength;
+        }
+
+        @Override
+        public void execute(boolean undo) {
+            var srcMc = musicianComponents.get(sourceId);
+            var tgtMc = musicianComponents.get(targetId);
+            if (srcMc == null || tgtMc == null) {
+                return;
+            }
+
+            synchronized (edges) {
+                if (hasEdgeBetween(srcMc, tgtMc)) {
+                    return;
+                }
+                srcMc.getMusician().addPeer(tgtMc.getMusician());
+                addEdgeInternal(srcMc, tgtMc, idealLength);
+            }
+
+            calcEdges();
+            drawOverlayHUD();
+
+            if (!undo) {
+                var snapshot = List.of(new EdgeSnapshot(sourceId, targetId, idealLength));
+                CommandCaretaker.pushStack(new Memento(this, List.of(_ -> removeEdgesBySnapshot(snapshot))));
             }
         }
     }
