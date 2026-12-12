@@ -173,8 +173,15 @@
 																</HBox>
 																<ListView fx:id="stateListView"
 																	VBox.vgrow="ALWAYS" />
+																<ListView fx:id="stateListView"
+																	VBox.vgrow="ALWAYS" />
 																<Button onAction="#onAddStateClicked"
 																	text="+ Add State" />
+																<Label fx:id="stateTypeDescriptionLabel"
+																	maxWidth="1.7976931348623157E308" minHeight="28.0"
+																	wrapText="true"
+																	style="-fx-background-color: #f0f4f8; -fx-border-color: #cfd8dc; -fx-border-radius: 4; -fx-background-radius: 4; -fx-padding: 6 10; -fx-text-fill: #37474f; -fx-font-size: 11px;"
+																	text="Select a state row or choose a State Type to see its description." />
 															</children>
 														</VBox>
 													</items>

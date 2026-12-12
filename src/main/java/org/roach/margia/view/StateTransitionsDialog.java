@@ -27,6 +27,10 @@ public class StateTransitionsDialog extends Dialog<StateTransitionsDialog.Transi
 
     /**
      * Updated transition strings returned when the user clicks OK.
+     * 
+     * @param targetState The target state
+     * @param rangesText  The text for ranges that will transition to the target
+     *                    state
      */
     public record TransitionConfigResult(String targetState, String rangesText) {
     }
@@ -53,6 +57,14 @@ public class StateTransitionsDialog extends Dialog<StateTransitionsDialog.Transi
         }
     }
 
+    /**
+     * @param owner               the owner of this dialog
+     * @param stateName           name of the state
+     * @param stateType           type of state
+     * @param currentTargetState  current target state
+     * @param currentRangesText   current ranges text
+     * @param availableStateNames available target state names
+     */
     public StateTransitionsDialog(Window owner, String stateName, String stateType, String currentTargetState,
             String currentRangesText, List<String> availableStateNames) {
         initOwner(owner);
