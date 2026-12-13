@@ -305,6 +305,11 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
         default -> List.of(raw.toString().split("\\s*,\\s*"));
         };
         case RulePropertyDescriptor.EnumProperty<?> _ -> raw;
+        case RulePropertyDescriptor.ChordListProperty _ -> switch (raw) {
+        case List<?> list -> list;
+        case String chordListStr -> Chord.listFromString(chordListStr);
+        default -> throw new IllegalArgumentException();
+        };
         };
     }
 

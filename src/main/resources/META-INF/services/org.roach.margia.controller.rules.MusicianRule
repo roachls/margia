@@ -1,2 +1,3 @@
 org.roach.margia.controller.rules.RandomRule
 org.roach.margia.controller.rules.ReceiverRule
+org.roach.margia.controller.rules.PlaySpecificChordsRule

@@ -3,6 +3,8 @@ package org.roach.margia.controller.rules;
 import java.util.List;
 import java.util.Set;
 
+import org.roach.margia.model.Chord;
+
 /**
  * Describes a configurable rule-specific property for dynamic UI generation.
  */
@@ -101,4 +103,15 @@ public sealed interface RulePropertyDescriptor {
             implements RulePropertyDescriptor {
     }
 
+    /**
+     * A property with a list of Chords
+     * 
+     * @param key          the unique key
+     * @param label        the display label
+     * @param defaultValue the default chords
+     */
+    record ChordListProperty(String key, String label, List<Chord> defaultValue)
+            implements RulePropertyDescriptor {
+
+    }
 }

@@ -92,12 +92,15 @@ public class MusicianRuleOptionsPanel extends VBox {
             if (refreshingRules) {
                 return;
             }
-            if (newVal != null) {
+            if (newVal != null && !newVal.isEmpty()) {
+                rule.setStyle("");
                 options.setName(newVal);
+                for (var panel : selectedPanels) {
+                    panel.rule.setValue(newVal);
+                }
                 rebuildDynamicControls(newVal);
             }
         });
-
     }
 
     private void rebuildDynamicControls(String ruleName) {
@@ -156,6 +159,7 @@ public class MusicianRuleOptionsPanel extends VBox {
         case EnumProperty<?> ep -> buildEnumComboBox(ep, resolvedValue, !allSame);
         case StringListProperty slp -> buildStringListComboBox(slp, resolvedValue, !allSame);
         case StringProperty sp -> buildTextField(sp, resolvedValue, !allSame);
+        case ChordListProperty clp -> buildTextField(clp, resolvedValue, !allSame);
         };
 
         if (!allSame) {
@@ -252,6 +256,16 @@ public class MusicianRuleOptionsPanel extends VBox {
     private TextField buildTextField(StringProperty prop, Object currentVal, boolean mismatch) {
         var textField = new TextField(mismatch || currentVal == null ? "" : currentVal.toString());
 
+        textField.textProperty().addListener((_, _, newVal) -> {
+            textField.setStyle("");
+            applyOptionValue(prop.key(), newVal);
+        });
+        return textField;
+    }
+    
+    private TextField buildTextField(ChordListProperty prop, Object currentVal, boolean mismatch) {
+        var textField = new TextField(mismatch || currentVal == null ? "" : currentVal.toString());
+        
         textField.textProperty().addListener((_, _, newVal) -> {
             textField.setStyle("");
             applyOptionValue(prop.key(), newVal);
