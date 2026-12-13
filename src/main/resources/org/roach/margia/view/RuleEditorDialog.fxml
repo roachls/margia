@@ -160,24 +160,28 @@
 																		<Label prefWidth="165.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
 																			text="State Type" />
-																		<Label prefWidth="135.0"
+																		<Label prefWidth="195.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Ticks / Dice / Cond" />
-																		<Label prefWidth="130.0"
-																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Next / True,False" />
-																		<Label prefWidth="180.0"
+																			text="Parameters" />
+																		<Label prefWidth="205.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
 																			text="Actions" />
-																		<Label prefWidth="200.0"
+																		<Label prefWidth="225.0"
 																			style="-fx-font-weight: bold; -fx-font-size: 11px; -fx-text-fill: #555555;"
-																			text="Ranges" />
+																			text="Transitions" />
 																	</children>
 																</HBox>
 																<ListView fx:id="stateListView"
 																	VBox.vgrow="ALWAYS" />
+																<ListView fx:id="stateListView"
+																	VBox.vgrow="ALWAYS" />
 																<Button onAction="#onAddStateClicked"
 																	text="+ Add State" />
+																<Label fx:id="stateTypeDescriptionLabel"
+																	maxWidth="1.7976931348623157E308" minHeight="28.0"
+																	wrapText="true"
+																	style="-fx-background-color: #f0f4f8; -fx-border-color: #cfd8dc; -fx-border-radius: 4; -fx-background-radius: 4; -fx-padding: 6 10; -fx-text-fill: #37474f; -fx-font-size: 11px;"
+																	text="Select a state row or choose a State Type to see its description." />
 															</children>
 														</VBox>
 													</items>

@@ -48,6 +48,7 @@ public class RuleEditorDialog extends Dialog<Void> {
     private static final String PSEUDO_RANDOM = "PSEUDO_RANDOM";
     private static final String DELAYED_TRANSITION = "DELAYED_TRANSITION";
     private static final String ALWAYS_TRANSITION = "ALWAYS_TRANSITION";
+
     @FXML
     private SplitPane mainSplitPane;
     @FXML
@@ -83,6 +84,8 @@ public class RuleEditorDialog extends Dialog<Void> {
     private Button saveAsBtn;
     @FXML
     private Button deleteBtn;
+    @FXML
+    private Label stateTypeDescriptionLabel;
 
     private final ObservableList<MutableProperty> propertyRows = FXCollections.observableArrayList();
     private final ObservableList<MutableState> stateRows = FXCollections.observableArrayList();
@@ -162,7 +165,11 @@ public class RuleEditorDialog extends Dialog<Void> {
 
         stateListView.setItems(stateRows);
         stateListView.setCellFactory(
-                _ -> new StateCell(stateRows::remove, this::refreshStartingStateChoices, this::openActionsEditor));
+                _ -> new StateCell(stateRows::remove, this::refreshStartingStateChoices, this::updateStateTypeBanner,
+                        this::openParametersEditor, this::openActionsEditor, this::openTransitionsEditor));
+        stateListView.getSelectionModel().selectedItemProperty().addListener((_, _, selectedState) -> {
+            updateStateTypeBanner(selectedState != null ? selectedState.type : null);
+        });
 
         graphPane = new StateGraphPane();
         graphHostPane.setCenter(graphPane);
@@ -222,6 +229,11 @@ public class RuleEditorDialog extends Dialog<Void> {
         stateRows.add(new MutableState(nextUniqueStateName(), ALWAYS_TRANSITION, "", "",
                 List.of(new ActionDef(PLAY_CHORD, Map.of())), ""));
         refreshStartingStateChoices();
+        if (!stateRows.isEmpty()) {
+            stateListView.getSelectionModel().selectFirst();
+        } else {
+            updateStateTypeBanner(null);
+        }
     }
 
     @FXML
@@ -468,6 +480,11 @@ public class RuleEditorDialog extends Dialog<Void> {
 
         refreshStartingStateChoices();
         startingStateCombo.setValue(def.startingState());
+        if (!stateRows.isEmpty()) {
+            stateListView.getSelectionModel().selectFirst();
+        } else {
+            updateStateTypeBanner(null);
+        }
     }
 
     private RuleDefinition buildDefinitionFromForm() {
@@ -521,6 +538,41 @@ public class RuleEditorDialog extends Dialog<Void> {
         statusLabel.setStyle(isError ? "-fx-text-fill: #c62828;" : "-fx-text-fill: #2e7d32;");
     }
 
+    private void updateStateTypeBanner(String stateType) {
+        if (stateTypeDescriptionLabel == null) {
+            return;
+        }
+        if (stateType == null || stateType.isBlank()) {
+            stateTypeDescriptionLabel.setText("Select a state row or choose a State Type to see its description.");
+        } else {
+            stateTypeDescriptionLabel.setText(stateType + ": " + describeStateType(stateType));
+        }
+    }
+
+    private static String describeStateType(String type) {
+        if (type == null) {
+            return "";
+        }
+        return switch (type) {
+        case ALWAYS_TRANSITION -> "Executes its actions every tick and immediately transitions to the next state.";
+        case DELAYED_TRANSITION ->
+            "Waits for the configured delay (in ticks), then executes its actions and transitions to the wrapped state.";
+        case COUNTDOWN ->
+            "Executes its actions each time it is entered while counting down; transitions to the next state when the counter reaches 0.";
+        case PSEUDO_RANDOM ->
+            "Generates a deterministic pseudo-random number (1..maxRoll) from musician ID, tick, and last notes, then transitions by matching range.";
+        case DIE_ROLLING ->
+            "Rolls a standard dice expression (e.g., 1d20 or 2d6) and transitions based on which numeric range the total falls into.";
+        case CONDITIONAL ->
+            "Evaluates a built-in condition (such as QUEUE_EMPTY or CHORDS_PLAYED_GTE) and branches to either the True or False target state.";
+        case NEVER_TRANSITION ->
+            "Terminal state: executes its actions on every tick and never transitions to another state.";
+        case NOTE_BASED ->
+            "Listens to incoming MIDI notes and transitions to the target state matching any heard note.";
+        default -> "";
+        };
+    }
+
     private static String serializeActionsSummary(List<ActionDef> actions) {
         if (actions == null || actions.isEmpty()) {
             return "(none)";
@@ -543,6 +595,27 @@ public class RuleEditorDialog extends Dialog<Void> {
                         PLAY_AND_HOLD, new StateDef.DelayedTransition("$holdTicks", "play")));
     }
 
+    private void openParametersEditor(MutableState st, Runnable onUpdated) {
+        List<String> propKeys = propertyRows.stream().map(p -> p.key).filter(k -> k != null && !k.isBlank()).toList();
+        StateParametersDialog dialog = new StateParametersDialog(getDialogPane().getScene().getWindow(), st.name,
+                st.type, st.numberOrPlaceholder, propKeys);
+        dialog.showAndWait().ifPresent(updatedVal -> {
+            st.numberOrPlaceholder = updatedVal;
+            onUpdated.run();
+        });
+    }
+
+    private void openTransitionsEditor(MutableState st, Runnable onUpdated) {
+        List<String> stateNames = stateRows.stream().map(s -> s.name).filter(n -> n != null && !n.isBlank()).toList();
+        StateTransitionsDialog dialog = new StateTransitionsDialog(getDialogPane().getScene().getWindow(), st.name,
+                st.type, st.targetState, st.rangesText, stateNames);
+        dialog.showAndWait().ifPresent(result -> {
+            st.targetState = result.targetState();
+            st.rangesText = result.rangesText();
+            onUpdated.run();
+        });
+    }
+
     private void openActionsEditor(MutableState st, Runnable onUpdated) {
         List<String> propKeys = propertyRows.stream().map(p -> p.key).filter(k -> k != null && !k.isBlank()).toList();
         StateActionsDialog dialog = new StateActionsDialog(getDialogPane().getScene().getWindow(), st.name, st.actions,
@@ -553,8 +626,44 @@ public class RuleEditorDialog extends Dialog<Void> {
         });
     }
 
+    static List<RangeTransition> parseRangeTransitions(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        List<RangeTransition> ranges = new ArrayList<>();
+        for (String part : text.split(";")) {
+            String[] arrow = part.trim().split("->");
+            if (arrow.length == 2) {
+                String[] bounds = arrow[0].trim().split("-");
+                if (bounds.length == 2) {
+                    ranges.add(new RangeTransition(Integer.parseInt(bounds[0].trim()),
+                            Integer.parseInt(bounds[1].trim()), arrow[1].trim()));
+                }
+            }
+        }
+        return ranges;
+    }
+
+    static List<NoteTransition> parseNoteTransitions(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        List<NoteTransition> list = new ArrayList<>();
+        for (String part : text.split(";")) {
+            List<String> arrow = List.of(part.trim().split("->"));
+            if (arrow.size() == 2) {
+                String noteSpec = arrow.getFirst().trim().replace("[", "").replace("]", "");
+                Set<Integer> notes = Arrays.stream(noteSpec.split(",")).map(String::trim).filter(s -> !s.isEmpty())
+                        .map(Integer::parseInt).collect(Collectors.toCollection(LinkedHashSet::new));
+                list.add(new NoteTransition(notes, arrow.get(1).trim()));
+            }
+        }
+        return list;
+    }
+
     // --- Interactive State Graph ---
     private class StateGraphPane extends BorderPane {
+        private static final String ARROW_STROKE_COLOR = "#455a64";
         private static final String ARROW = "' -> '";
         private static final double RX = 68;
         private static final double RY = 34;
@@ -729,7 +838,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             for (MutableState src : stateRows) {
                 switch (src.type) {
                 case PSEUDO_RANDOM, DIE_ROLLING -> {
-                    for (RangeTransition rt : MutableState.parseRanges(src.rangesText)) {
+                    for (RangeTransition rt : parseRangeTransitions(src.rangesText)) {
                         MutableState dst = byName.get(rt.target());
                         if (dst != null) {
                             drawArrow(src, dst, rt.min() + "-" + rt.max(), () -> {
@@ -740,7 +849,7 @@ public class RuleEditorDialog extends Dialog<Void> {
                     }
                 }
                 case NOTE_BASED -> {
-                    for (NoteTransition nt : MutableState.parseNoteTransitions(src.rangesText)) {
+                    for (NoteTransition nt : parseNoteTransitions(src.rangesText)) {
                         MutableState dst = byName.get(nt.target());
                         if (dst != null) {
                             drawArrow(src, dst, nt.notes().toString(), () -> {
@@ -876,7 +985,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             if (src == dst) {
                 Arc loop = new Arc(src.x, src.y - RY, 24, 24, -30, 240);
                 loop.setFill(null);
-                loop.setStroke(Color.web("#455a64"));
+                loop.setStroke(Color.web(ARROW_STROKE_COLOR));
                 loop.setStrokeWidth(1.6);
                 Label lbl = new Label(labelText);
                 lbl.setStyle("-fx-background-color: rgba(255,255,255,0.85); -fx-font-size: 10px; -fx-padding: 1 3;");
@@ -899,7 +1008,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             double endY = dst.y + oy - RY * Math.sin(angle);
 
             Line line = new Line(startX, startY, endX, endY);
-            line.setStroke(Color.web("#455a64"));
+            line.setStroke(Color.web(ARROW_STROKE_COLOR));
             line.setStrokeWidth(1.6);
 
             double arrowLen = 10.0;
@@ -907,7 +1016,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             Polygon head = new Polygon(endX, endY, endX - arrowLen * Math.cos(angle - arrowAngle),
                     endY - arrowLen * Math.sin(angle - arrowAngle), endX - arrowLen * Math.cos(angle + arrowAngle),
                     endY - arrowLen * Math.sin(angle + arrowAngle));
-            head.setFill(Color.web("#455a64"));
+            head.setFill(Color.web(ARROW_STROKE_COLOR));
 
             Label lbl = new Label(labelText);
             lbl.setStyle(
@@ -967,14 +1076,14 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
 
         private void removeRangeTransition(MutableState src, RangeTransition toRemove) {
-            List<RangeTransition> remaining = new ArrayList<>(MutableState.parseRanges(src.rangesText));
+            List<RangeTransition> remaining = new ArrayList<>(parseRangeTransitions(src.rangesText));
             remaining.remove(toRemove);
             src.rangesText = remaining.stream().map(rt -> rt.min() + "-" + rt.max() + "->" + rt.target())
                     .collect(Collectors.joining("; "));
         }
 
         private void removeNoteTransition(MutableState src, NoteTransition toRemove) {
-            List<NoteTransition> remaining = new ArrayList<>(MutableState.parseNoteTransitions(src.rangesText));
+            List<NoteTransition> remaining = new ArrayList<>(parseNoteTransitions(src.rangesText));
             remaining.remove(toRemove);
             src.rangesText = remaining.stream().map(nt -> nt.notes() + "->" + nt.target())
                     .collect(Collectors.joining("; "));
@@ -1062,8 +1171,20 @@ public class RuleEditorDialog extends Dialog<Void> {
 
             ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList(SUPPORTED_STATE_TYPES));
             typeBox.setValue(st.type);
+            Tooltip graphTypeTip = new Tooltip(describeStateType(st.type));
+            graphTypeTip.setWrapText(true);
+            graphTypeTip.setMaxWidth(320);
+            typeBox.setTooltip(graphTypeTip);
+
+            Label typeDescLabel = new Label(describeStateType(st.type));
+            typeDescLabel.setStyle("-fx-text-fill: #555555; -fx-font-size: 11px;");
+            typeDescLabel.setWrapText(true);
+
             typeBox.setOnAction(_ -> {
                 st.type = typeBox.getValue();
+                String desc = describeStateType(st.type);
+                graphTypeTip.setText(desc);
+                typeDescLabel.setText(desc);
                 redraw();
             });
 
@@ -1094,7 +1215,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             });
 
             inspectorBar.getChildren().addAll(new Label("State:"), nameField, typeBox, new Label("Param:"), numField,
-                    editActionsBtn, setStartBtn, delStateBtn);
+                    editActionsBtn, setStartBtn, delStateBtn, typeDescLabel);
         }
 
         private void renameStateReferences(String oldName, String newName) {
@@ -1178,10 +1299,10 @@ public class RuleEditorDialog extends Dialog<Void> {
 
     private static class MutableState {
         String name;
-        String  type;
-        String  numberOrPlaceholder;
-        String  targetState;
-        String  rangesText;
+        String type;
+        String numberOrPlaceholder;
+        String targetState;
+        String rangesText;
         List<ActionDef> actions;
         double x = -1;
         double y = -1;
@@ -1197,8 +1318,6 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
 
         StateDef toStateDef() {
-            Object numericArg = numberOrPlaceholder.startsWith("$") ? numberOrPlaceholder
-                    : (numberOrPlaceholder.isBlank() ? 0 : Integer.parseInt(numberOrPlaceholder.trim()));
             List<ActionDef> immutableActions = List.copyOf(actions);
             Double savedX = (x >= 0) ? Math.round(x * 10.0) / 10.0 : null;
             Double savedY = (y >= 0) ? Math.round(y * 10.0) / 10.0 : null;
@@ -1207,13 +1326,14 @@ public class RuleEditorDialog extends Dialog<Void> {
             case ALWAYS_TRANSITION ->
                 new StateDef.AlwaysTransition(immutableActions, targetState.trim(), savedX, savedY);
             case DELAYED_TRANSITION ->
-                new StateDef.DelayedTransition(numericArg, immutableActions, targetState.trim(), savedX, savedY);
-            case COUNTDOWN -> new StateDef.Countdown(numericArg, immutableActions, targetState.trim(), savedX, savedY);
-            case PSEUDO_RANDOM ->
-                new StateDef.PseudoRandom(numericArg, immutableActions, parseRanges(rangesText), savedX, savedY);
+                new StateDef.DelayedTransition(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
+            case COUNTDOWN ->
+                new StateDef.Countdown(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
+            case PSEUDO_RANDOM -> new StateDef.PseudoRandom(parseNumericArg(), immutableActions,
+                    parseRangeTransitions(rangesText), savedX, savedY);
             case NEVER_TRANSITION -> new StateDef.NeverTransition(immutableActions, savedX, savedY);
             case DIE_ROLLING -> new StateDef.DieRolling(numberOrPlaceholder.trim(), immutableActions,
-                    parseRanges(rangesText), savedX, savedY);
+                    parseRangeTransitions(rangesText), savedX, savedY);
             case NOTE_BASED ->
                 new StateDef.NoteBased(immutableActions, parseNoteTransitions(rangesText), savedX, savedY);
             case CONDITIONAL -> {
@@ -1234,45 +1354,13 @@ public class RuleEditorDialog extends Dialog<Void> {
             };
         }
 
-        private static List<RangeTransition> parseRanges(String text) {
-            if (text == null || text.isBlank()) {
-                return List.of();
+        private Object parseNumericArg() {
+            String trimmed = numberOrPlaceholder.trim();
+            if (trimmed.startsWith("$")) {
+                return trimmed;
             }
-            List<RangeTransition> ranges = new ArrayList<>();
-            for (String part : text.split(";")) {
-                String[] arrow = part.trim().split("->");
-                if (arrow.length == 2) {
-                    String[] bounds = arrow[0].trim().split("-");
-                    if (bounds.length == 2) {
-                        ranges.add(new RangeTransition(Integer.parseInt(bounds[0].trim()),
-                                Integer.parseInt(bounds[1].trim()), arrow[1].trim()));
-                    }
-                }
-            }
-            return ranges;
+            return trimmed.isEmpty() ? 0 : Integer.parseInt(trimmed);
         }
-
-        private static List<NoteTransition> parseNoteTransitions(String text) {
-            if (text == null || text.isBlank()) {
-                return List.of();
-            }
-            List<NoteTransition> list = new ArrayList<>();
-            for (String part : text.split(";")) {
-                List<String> arrow = List.of(part.trim().split("->"));
-                if (arrow.size() == 2) {
-                    String noteSpec = arrow.getFirst().trim().replace("[", "").replace("]", "");
-                    Set<Integer> notes = Arrays.stream(noteSpec.split(",")).map(String::trim).filter(s -> !s.isEmpty())
-                            .map(Integer::parseInt).collect(Collectors.toCollection(LinkedHashSet::new));
-                    list.add(new NoteTransition(notes, arrow.get(1).trim()));
-                }
-            }
-            return list;
-        }
-    }
-
-    @FunctionalInterface
-    private interface ActionsEditorLauncher {
-        void open(MutableState state, Runnable onUpdated);
     }
 
     private static class PropertyCell extends ListCell<MutableProperty> {
@@ -1316,15 +1404,30 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
     }
 
+    @FunctionalInterface
+    private interface StateSubEditorLauncher {
+        void open(MutableState state, Runnable onUpdated);
+    }
+
     private static class StateCell extends ListCell<MutableState> {
+        private static final String NOT_SET = "(not set)";
+        private static final String EDIT = "Edit...";
         private final Consumer<MutableState> onRemove;
         private final Runnable onNameChanged;
-        private final ActionsEditorLauncher onEditActions;
+        private final Consumer<String> onTypeChanged;
+        private final StateSubEditorLauncher onEditParams;
+        private final StateSubEditorLauncher onEditActions;
+        private final StateSubEditorLauncher onEditTransitions;
 
-        StateCell(Consumer<MutableState> onRemove, Runnable onNameChanged, ActionsEditorLauncher onEditActions) {
+        StateCell(Consumer<MutableState> onRemove, Runnable onNameChanged, Consumer<String> onTypeChanged,
+                StateSubEditorLauncher onEditParams, StateSubEditorLauncher onEditActions,
+                StateSubEditorLauncher onEditTransitions) {
             this.onRemove = onRemove;
             this.onNameChanged = onNameChanged;
+            this.onTypeChanged = onTypeChanged;
+            this.onEditParams = onEditParams;
             this.onEditActions = onEditActions;
+            this.onEditTransitions = onEditTransitions;
         }
 
         @Override
@@ -1345,38 +1448,89 @@ public class RuleEditorDialog extends Dialog<Void> {
             ComboBox<String> typeBox = new ComboBox<>(FXCollections.observableArrayList(SUPPORTED_STATE_TYPES));
             typeBox.setValue(item.type);
             typeBox.setPrefWidth(165);
-            typeBox.setOnAction(_ -> item.type = typeBox.getValue());
+            Tooltip typeTooltip = new Tooltip(describeStateType(item.type));
+            typeTooltip.setWrapText(true);
+            typeTooltip.setMaxWidth(320);
+            typeBox.setTooltip(typeTooltip);
 
-            TextField numField = new TextField(item.numberOrPlaceholder);
-            numField.setPromptText("ticks / maxRoll / $prop");
-            numField.setPrefWidth(135);
-            numField.textProperty().addListener((_, _, newV) -> item.numberOrPlaceholder = newV);
+            // Also show helpful descriptions inside the dropdown list items on hover
+            typeBox.setCellFactory(_ -> new ListCell<>() {
+                @Override
+                protected void updateItem(String stateType, boolean isEmpty) {
+                    super.updateItem(stateType, isEmpty);
+                    if (isEmpty || stateType == null) {
+                        setText(null);
+                        setTooltip(null);
+                    } else {
+                        setText(stateType);
+                        Tooltip itemTip = new Tooltip(describeStateType(stateType));
+                        itemTip.setWrapText(true);
+                        itemTip.setMaxWidth(320);
+                        setTooltip(itemTip);
+                    }
+                }
+            });
 
-            TextField targetField = new TextField(item.targetState);
-            targetField.setPromptText("next / wrapped state");
-            targetField.setPrefWidth(130);
-            targetField.textProperty().addListener((_, _, newV) -> item.targetState = newV);
+            // Parameters summary + Edit button
+            Label paramsLabel = new Label();
+            paramsLabel.setPrefWidth(135);
+            Button editParamsBtn = new Button(EDIT);
+            editParamsBtn.setPrefWidth(54);
+            HBox paramsBox = new HBox(4, paramsLabel, editParamsBtn);
+            paramsBox.setAlignment(Pos.CENTER_LEFT);
+            paramsBox.setPrefWidth(195);
 
+            // Actions summary + Edit button
             Label actionsLabel = new Label(serializeActionsSummary(item.actions));
-            actionsLabel.setPrefWidth(130);
+            actionsLabel.setPrefWidth(145);
             actionsLabel.setTooltip(new Tooltip(serializeActionsSummary(item.actions)));
-
-            Button editActionsBtn = new Button("Edit...");
+            Button editActionsBtn = new Button(EDIT);
             editActionsBtn.setPrefWidth(54);
             editActionsBtn.setOnAction(_ -> onEditActions.open(item, () -> {
                 String summary = serializeActionsSummary(item.actions);
                 actionsLabel.setText(summary);
                 actionsLabel.setTooltip(new Tooltip(summary));
             }));
-
             HBox actionsBox = new HBox(4, actionsLabel, editActionsBtn);
             actionsBox.setAlignment(Pos.CENTER_LEFT);
-            actionsBox.setPrefWidth(190);
+            actionsBox.setPrefWidth(205);
 
-            TextField rangesField = new TextField(item.rangesText);
-            rangesField.setPromptText("Ranges (1-3->stateA; 4-6->stateB)");
-            rangesField.setPrefWidth(190);
-            rangesField.textProperty().addListener((_, _, newV) -> item.rangesText = newV);
+            // Transitions summary + Edit button
+            Label transitionsLabel = new Label();
+            transitionsLabel.setPrefWidth(165);
+            Button editTransitionsBtn = new Button(EDIT);
+            editTransitionsBtn.setPrefWidth(54);
+            HBox transitionsBox = new HBox(4, transitionsLabel, editTransitionsBtn);
+            transitionsBox.setAlignment(Pos.CENTER_LEFT);
+            transitionsBox.setPrefWidth(225);
+
+            Runnable refreshDynamicFields = () -> {
+                boolean hasParams = stateTypeHasParameters(item.type);
+                String pSummary = serializeParamsSummary(item);
+                paramsLabel.setText(pSummary);
+                paramsLabel.setTooltip(new Tooltip(pSummary));
+                editParamsBtn.setVisible(hasParams);
+                editParamsBtn.setManaged(hasParams);
+
+                boolean hasTransitions = stateTypeHasTransitions(item.type);
+                String tSummary = serializeTransitionsSummary(item);
+                transitionsLabel.setText(tSummary);
+                transitionsLabel.setTooltip(new Tooltip(tSummary));
+                editTransitionsBtn.setVisible(hasTransitions);
+                editTransitionsBtn.setManaged(hasTransitions);
+            };
+
+            editParamsBtn.setOnAction(_ -> onEditParams.open(item, refreshDynamicFields));
+            editTransitionsBtn.setOnAction(_ -> onEditTransitions.open(item, refreshDynamicFields));
+
+            typeBox.setOnAction(_ -> {
+                item.type = typeBox.getValue();
+                getListView().getSelectionModel().select(item);
+                onTypeChanged.accept(item.type);
+                refreshDynamicFields.run();
+            });
+
+            refreshDynamicFields.run();
 
             Button removeBtn = new Button("X");
             removeBtn.setOnAction(_ -> {
@@ -1384,7 +1538,66 @@ public class RuleEditorDialog extends Dialog<Void> {
                 onNameChanged.run();
             });
 
-            setGraphic(new HBox(6, nameField, typeBox, numField, targetField, actionsBox, rangesField, removeBtn));
+            setGraphic(new HBox(6, nameField, typeBox, paramsBox, actionsBox, transitionsBox, removeBtn));
+        }
+
+        private static String serializeParamsSummary(MutableState st) {
+            if (!stateTypeHasParameters(st.type)) {
+                return "—";
+            }
+            String raw = st.numberOrPlaceholder != null ? st.numberOrPlaceholder.trim() : "";
+            if (raw.isEmpty()) {
+                return NOT_SET;
+            }
+            return switch (st.type) {
+            case DELAYED_TRANSITION -> "delay = " + raw;
+            case COUNTDOWN -> "ticks = " + raw;
+            case PSEUDO_RANDOM -> "maxRoll = " + raw;
+            case DIE_ROLLING -> "dice = " + raw;
+            case CONDITIONAL -> {
+                String[] parts = raw.split(":", 2);
+                String cond = parts[0].trim();
+                if ("CHORDS_PLAYED_GTE".equals(cond) || "TICK_MODULO".equals(cond)) {
+                    String thresh = (parts.length > 1 && !parts[1].isBlank()) ? parts[1].trim() : "0";
+                    yield cond + " (" + thresh + ")";
+                }
+                yield cond;
+            }
+            default -> raw;
+            };
+        }
+
+        private static boolean stateTypeHasParameters(String type) {
+            return switch (type) {
+            case DELAYED_TRANSITION, COUNTDOWN, PSEUDO_RANDOM, DIE_ROLLING, CONDITIONAL -> true;
+            default -> false;
+            };
+        }
+
+        private static String serializeTransitionsSummary(MutableState st) {
+            if (!stateTypeHasTransitions(st.type)) {
+                return "(terminal)";
+            }
+            return switch (st.type) {
+            case PSEUDO_RANDOM, DIE_ROLLING, NOTE_BASED ->
+                (st.rangesText == null || st.rangesText.isBlank()) ? "(none)" : st.rangesText;
+            case CONDITIONAL -> {
+                if (st.targetState == null || st.targetState.isBlank()) {
+                    yield NOT_SET;
+                }
+                String[] parts = st.targetState.split(",", 2);
+                String onTrue = parts[0].trim();
+                String onFalse = (parts.length > 1 && !parts[1].trim().isEmpty()) ? parts[1].trim() : "self";
+                yield "T->" + onTrue + ", F->" + onFalse;
+            }
+            default ->
+                (st.targetState == null || st.targetState.isBlank()) ? NOT_SET : "-> " + st.targetState.trim();
+            };
+        }
+        
+        private static boolean stateTypeHasTransitions(String type) {
+            return !NEVER_TRANSITION.equals(type);
         }
     }
+
 }
