@@ -13,11 +13,17 @@
 			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
+		<Logger
+			name="org.roach.margia.controller.rules.PlaySpecificChordsRule"
+			level="debug" additivity="false">
+			<AppenderRef ref="Console" />
+		</Logger>
 		<Logger name="org.roach.margia.controller.rules.RandomRule"
 			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
-		<Logger name="org.roach.margia.controller.rules.RandomFlavorRule"
+		<Logger
+			name="org.roach.margia.controller.rules.RandomFlavorRule"
 			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
@@ -34,8 +40,8 @@
 			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
-		<Logger name="org.roach.margia.controller.Transport" level="debug"
-			additivity="false">
+		<Logger name="org.roach.margia.controller.Transport"
+			level="debug" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.MidiController"
