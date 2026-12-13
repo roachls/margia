@@ -92,12 +92,15 @@ public class MusicianRuleOptionsPanel extends VBox {
             if (refreshingRules) {
                 return;
             }
-            if (newVal != null) {
+            if (newVal != null && !newVal.isEmpty()) {
+                rule.setStyle("");
                 options.setName(newVal);
+                for (var panel : selectedPanels) {
+                    panel.rule.setValue(newVal);
+                }
                 rebuildDynamicControls(newVal);
             }
         });
-
     }
 
     private void rebuildDynamicControls(String ruleName) {
