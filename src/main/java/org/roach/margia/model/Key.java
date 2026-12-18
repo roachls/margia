@@ -37,50 +37,8 @@ public interface Key {
             );
     // @formatter:on
 
-    static Key fromOptions(String keyName) {
-        if (keyName == null) return null;
-        return BUILTIN_KEYS.get(keyName);
-    }
-    
     static void initFromOptions() {
         randomHolder.setRandomSeed(Options.getInstance().getRandomSeed());
-    }
-
-    /**
-     * Generate a key using the specified intervals starting at the given start note
-     * and ending with the note within the key that is less then or equal to the
-     * range hi
-     * 
-     * @param intervals    intervals making up the key
-     * @param startingNote start note
-     * @param rangeHi      end range
-     * @return a key
-     */
-    static Key generateKey(final String name, final String basis, final int startingNote) {
-        var intervals = AVAILABLE_BASIS.get(basis);
-        var n = startingNote;
-        var intervalNum = 0;
-        var list = new ArrayList<Integer>();
-        while (n <= 127) {
-            list.add(n);
-            n += intervals.get(intervalNum);
-            intervalNum++;
-            intervalNum %= intervals.size();
-        }
-        return new Key() {
-
-            @Override
-            public List<Integer> notes() {
-                return list;
-            }
-
-            @Override
-            public String getName() { return name; }
-
-            @Override
-            public String getBasis() { return basis; }
-
-        };
     }
 
     /**
@@ -112,6 +70,92 @@ public interface Key {
             .of(CMajor, DbMajor, DMajor, EbMajor, EMajor, FMajor, GbMajor, GMajor, AbMajor, AMajor, BbMajor, BMajor,
                     CPentatonic, Chromatic, Octatonic)
             .stream().collect(Collectors.toMap(Key::getName, k -> k, (_, k2) -> k2, TreeMap::new));
+
+    Map<String, Key> CUSTOM_KEYS = new TreeMap<>();
+
+    List<Runnable> KEY_REGISTRY_LISTENERS = new ArrayList<>();
+
+    static void addKeyRegistryListener(Runnable listener) {
+        if (listener != null && !KEY_REGISTRY_LISTENERS.contains(listener)) {
+            KEY_REGISTRY_LISTENERS.add(listener);
+        }
+    }
+
+    static void removeKeyRegistryListener(Runnable listener) {
+        KEY_REGISTRY_LISTENERS.remove(listener);
+    }
+
+    static void registerCustomKey(Key customKey) {
+        CUSTOM_KEYS.put(customKey.getName(), customKey);
+        List.copyOf(KEY_REGISTRY_LISTENERS).forEach(Runnable::run);
+    }
+
+    static void unregisterCustomKey(String keyName) {
+        if (CUSTOM_KEYS.remove(keyName) != null) {
+            List.copyOf(KEY_REGISTRY_LISTENERS).forEach(Runnable::run);
+        }
+    }
+
+    static Key fromOptions(String keyName) {
+        if (keyName == null || keyName.isBlank())
+            return null;
+        Key k = BUILTIN_KEYS.get(keyName);
+        return k != null ? k : CUSTOM_KEYS.get(keyName);
+    }
+
+    static Map<String, Key> allKeys() {
+        var all = new TreeMap<String, Key>(BUILTIN_KEYS);
+        all.putAll(CUSTOM_KEYS);
+        return Collections.unmodifiableMap(all);
+    }
+
+    static Key generateKey(final String name, final String basis, final int startingNote) {
+        return generateKey(name, basis, AVAILABLE_BASIS.get(basis), startingNote);
+    }
+
+    /**
+     * Generate a key using the specified intervals starting at the given start note
+     * and ending with the note within the key that is less then or equal to the
+     * range hi
+     * 
+     * @param intervals    intervals making up the key
+     * @param startingNote start note
+     * @param rangeHi      end range
+     * @return a key
+     */
+    static Key generateKey(final String name, final String basis, final List<Integer> intervals,
+            final int startingNote) {
+        if (intervals == null || intervals.isEmpty()) {
+            throw new IllegalArgumentException("Intervals list cannot be empty");
+        }
+        var n = startingNote;
+        var intervalNum = 0;
+        var list = new ArrayList<Integer>();
+        while (n <= 127) {
+            if (n >= 0) {
+                list.add(n);
+            }
+            int step = intervals.get(intervalNum);
+            if (step <= 0) {
+                throw new IllegalArgumentException("Intervals must be positive integers");
+            }
+            n += step;
+            intervalNum = (intervalNum + 1) % intervals.size();
+        }
+        final var immutableNotes = List.copyOf(list);
+        return new Key() {
+            @Override
+            public List<Integer> notes() {
+                return immutableNotes;
+            }
+
+            @Override
+            public String getName() { return name; }
+
+            @Override
+            public String getBasis() { return basis; }
+        };
+    }
 
     List<Integer> notes();
 

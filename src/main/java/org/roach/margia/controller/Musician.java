@@ -272,7 +272,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     /**
      * @return the key that this musician plays in
      */
-    public Key getKey() { return Key.BUILTIN_KEYS.get(musicianOptions.getKeyName()); }
+    public Key getKey() { return Key.allKeys().get(musicianOptions.getKeyName()); }
 
     /**
      * @return the last chord that this musician played

@@ -835,38 +835,18 @@ public class MargiaWindow extends Stage {
 
     private void saveSettingsToFile() {
         var options = Options.getInstance();
-        boolean newFile = Options.getInstance().getFilename() == null;
-        if (newFile) {
-            Options.getInstance().setFilename(getFilePathFromUser(this, "Select Save location", FileAction.SAVE));
+        if (options.getFilename() == null) {
+            options.setFilename(getFilePathFromUser(this, "Select Save location", FileAction.SAVE));
         }
-        if (Options.getInstance().getFilename() == null) {
+        if (options.getFilename() == null) {
             return;
         }
         try {
-            var filenameStr = Options.getInstance().getFilename().toString();
-            if (filenameStr.lastIndexOf('.') == -1) {
-                Options.getInstance().setFilename(
-                        Options.getInstance().getFilename().resolveSibling(filenameStr + MARGIA_EXTENSION));
-            }
-            if (newFile && Files.exists(Options.getInstance().getFilename())) {
-                var confirm = new Alert(Alert.AlertType.CONFIRMATION);
-                confirm.initOwner(this);
-                confirm.setTitle("Confirm overwrite");
-                confirm.setHeaderText(null);
-                confirm.setContentText("File '%s' exists, do you want to replace it?"
-                        .formatted(Options.getInstance().getFilename().toString()));
-                confirm.getButtonTypes().setAll(ButtonType.YES, ButtonType.NO);
-                var result = confirm.showAndWait();
-                if (result.isEmpty() || result.get() == ButtonType.NO) {
-                    Options.getInstance().setFilename(null);
-                    return;
-                }
-            }
-            try (var os = Files.newOutputStream(Options.getInstance().getFilename())) {
+            try (var os = Files.newOutputStream(options.getFilename())) {
                 options.store(os);
             }
             updateTitle();
-            MargiaFileUtils.saveRecentsToPersistence(Options.getInstance().getFilename().toString());
+            MargiaFileUtils.saveRecentsToPersistence(options.getFilename().toString());
             updateRecentsMenu();
         } catch (IOException e1) {
             showErrorAlert("Error saving file", e1.getMessage());

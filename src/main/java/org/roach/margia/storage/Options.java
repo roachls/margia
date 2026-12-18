@@ -2,7 +2,7 @@ package org.roach.margia.storage;
 
 import java.io.*;
 import java.nio.file.Path;
-import java.util.Map;
+import java.util.*;
 import java.util.prefs.BackingStoreException;
 
 import org.roach.margia.controller.MidiController;
@@ -83,10 +83,12 @@ public class Options {
         }
         if (loadedOpts != null) {
             this.storedOptions.copyFrom(loadedOpts);
+            syncCustomKeysToRegistry();
         }
         MidiController.getInstance().scanForMidiOutputDevices();
         MidiController.getInstance().scanForMidiInputDevices();
         restoreMusicians();
+
         MusicianList.getInstance().getMusicians().keySet().stream().max(Integer::compare)
                 .ifPresent(maxId -> MusicianOptions.ID_GENERATOR.set(maxId + 1));
         this.dirty.set(false);
@@ -175,7 +177,7 @@ public class Options {
     public void setRandomSeed(long randomSeed) {
         storedOptions.setRandomSeed(randomSeed);
     }
-    
+
     /**
      * @return the default options that will be applied to any new Musician
      */
@@ -186,6 +188,83 @@ public class Options {
      */
     public MusicianComponentOptions getDefaultMusicianComponentOptions() {
         return storedOptions.getDefaultMusicianComponentOptions();
+    }
+
+    /**
+     * @return the list of user-defined custom keys
+     */
+    public List<CustomKeyDefinition> getCustomKeys() { return storedOptions.getCustomKeys(); }
+
+    /**
+     * Add or replace a custom key definition, register it in {@link Key}, and mark
+     * options dirty
+     * 
+     * @param def custom key definition
+     */
+    public void addCustomKey(CustomKeyDefinition def) {
+        var list = storedOptions.getCustomKeys();
+        list.removeIf(existing -> existing.name().equals(def.name()));
+        list.add(def);
+        Key.registerCustomKey(def.toKey());
+        setDirty();
+    }
+
+    /**
+     * Update an existing custom key (including renames) and propagate the name
+     * change to any musicians currently assigned to it.
+     * 
+     * @param oldName    old name of {@link Key}
+     * @param updatedDef updated definition of key
+     */
+    public void updateCustomKey(String oldName, CustomKeyDefinition updatedDef) {
+        var list = storedOptions.getCustomKeys();
+        list.removeIf(existing -> existing.name().equals(oldName) || existing.name().equals(updatedDef.name()));
+        list.add(updatedDef);
+
+        if (!oldName.equals(updatedDef.name())) {
+            Key.unregisterCustomKey(oldName);
+            replaceKeyReferences(oldName, updatedDef.name());
+        }
+        Key.registerCustomKey(updatedDef.toKey());
+        setDirty();
+    }
+
+    /**
+     * Remove a custom key by name and clear references on any musicians assigned to
+     * it.
+     * 
+     * @param keyName name of the {@link Key} to remove
+     */
+    public void removeCustomKey(String keyName) {
+        boolean removed = storedOptions.getCustomKeys().removeIf(existing -> existing.name().equals(keyName));
+        if (removed) {
+            replaceKeyReferences(keyName, "");
+            Key.unregisterCustomKey(keyName);
+            setDirty();
+        }
+    }
+
+    private void replaceKeyReferences(String oldKeyName, String newKeyName) {
+        if (oldKeyName.equals(storedOptions.getDefaultMusicianOptions().getKeyName())) {
+            storedOptions.getDefaultMusicianOptions().setKeyName(newKeyName);
+        }
+        for (MusicianOptions mOpts : storedOptions.getMusicians().values()) {
+            if (oldKeyName.equals(mOpts.getKeyName())) {
+                mOpts.setKeyName(newKeyName);
+            }
+        }
+    }
+
+    /**
+     * Synchronize all persisted custom keys into {@link Key#CUSTOM_KEYS}
+     */
+    public void syncCustomKeysToRegistry() {
+        Key.CUSTOM_KEYS.clear();
+        for (CustomKeyDefinition def : storedOptions.getCustomKeys()) {
+            Key.registerCustomKey(def.toKey());
+        }
+        // Notify any open panels even if customKeys was cleared/reloaded
+        List.copyOf(Key.KEY_REGISTRY_LISTENERS).forEach(Runnable::run);
     }
 
 }
