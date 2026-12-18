@@ -1,7 +1,6 @@
 package org.roach.margia.model;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 import org.roach.margia.controller.Musician;
 
@@ -22,6 +21,7 @@ public class StoredOptions {
     private long randomSeed = 101;
     private MusicianOptions defaultMusicianOptions = new MusicianOptions();
     private MusicianComponentOptions defaultMusicianComponentOptions = new MusicianComponentOptions();
+    private List<CustomKeyDefinition> customKeys = new ArrayList<>();
 
     /**
      * @return the default options that will be applied to any new Musician
@@ -76,7 +76,8 @@ public class StoredOptions {
     @Override
     public String toString() {
         return "StoredOptions [musicOptions=" + musicOptions + ", midiOptions=" + midiOptions + ", uiOptions="
-                + uiOptions + ", musicians=" + musicians + ", randomSeed=" + randomSeed + "]";
+                + uiOptions + ", musicians=" + musicians + ", randomSeed=" + randomSeed + ", customKeys=" + customKeys
+                + "]";
     }
 
     /**
@@ -88,6 +89,20 @@ public class StoredOptions {
      * @param randomSeed the randomSeed to set
      */
     public void setRandomSeed(long randomSeed) { this.randomSeed = randomSeed; }
+
+    /**
+     * @return the list of custom keys
+     */
+    public List<CustomKeyDefinition> getCustomKeys() { return customKeys; }
+
+    /**
+     * Set the list of custom keys, loaded from YAML
+     * 
+     * @param customKeys custom keys
+     */
+    public void setCustomKeys(List<CustomKeyDefinition> customKeys) {
+        this.customKeys = customKeys == null ? new ArrayList<>() : new ArrayList<>(customKeys);
+    }
 
     /**
      * Copy from another {@link StoredOptions}
@@ -103,6 +118,10 @@ public class StoredOptions {
         other.defaultMusicianOptions.copyInto(this.defaultMusicianOptions);
         this.defaultMusicianComponentOptions.setRadius(other.defaultMusicianComponentOptions.getRadius());
         this.defaultMusicianComponentOptions.setLocked(other.defaultMusicianComponentOptions.isLocked());
+        this.customKeys.clear();
+        if (other.getCustomKeys() != null) {
+            this.customKeys.addAll(other.getCustomKeys());
+        }
     }
 
 }

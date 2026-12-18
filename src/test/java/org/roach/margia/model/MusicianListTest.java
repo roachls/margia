@@ -9,12 +9,16 @@ import org.junit.jupiter.api.*;
 import org.roach.margia.controller.Musician;
 
 class MusicianListTest {
-    
+    @BeforeAll
+    static void clearExistingList() {
+        MusicianList.getInstance().clear();
+    }
+
     @BeforeEach
     void setup() {
         MusicianList.getInstance().addMusician(Musician.newInstance());
     }
-    
+
     @AfterEach
     void tearDown() {
         MusicianList.getInstance().clear();
@@ -29,7 +33,7 @@ class MusicianListTest {
     @Test
     void testRestoreFromStorage() {
         MusicianList.getInstance().clear();
-        
+
         Map<Integer, MusicianOptions> options = new HashMap<>();
         var mo1 = new MusicianOptions();
         mo1.setChannel(3);
@@ -51,7 +55,7 @@ class MusicianListTest {
         mo2.setMuted(false);
         mo2.setRange(new NoteRange(Octave.O1));
         options.put(2, mo2);
-        
+
         MusicianList.getInstance().restoreFromStorage(options);
         assertEquals(2, MusicianList.getInstance().numMusicians());
         var musicians = MusicianList.getInstance().getMusicians();

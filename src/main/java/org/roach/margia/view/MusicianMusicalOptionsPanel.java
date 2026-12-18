@@ -1,11 +1,11 @@
 package org.roach.margia.view;
 
 import java.io.IOException;
-import java.util.List;
-import java.util.TreeSet;
+import java.util.*;
 
 import org.roach.margia.controller.MidiController;
 import org.roach.margia.model.*;
+import org.roach.margia.storage.Options;
 
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
@@ -32,9 +32,12 @@ public class MusicianMusicalOptionsPanel extends VBox {
     private Spinner<Integer> channel;
     @FXML
     private ComboBox<String> device;
+    @FXML
+    private Button addKeyButton;
 
     final int id;
     private final MusicianOptions options;
+    private final Runnable keyRegistryListener = this::refreshKeyItems;
 
     /**
      * @param options {@link MusicianOptions} to initialize the panel with
@@ -54,7 +57,11 @@ public class MusicianMusicalOptionsPanel extends VBox {
         device.setValue(options.getDeviceName());
 
         // Attach model listeners
-        key.valueProperty().addListener((_, _, newVal) -> options.setKeyName(newVal));
+        key.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null && (newVal.isEmpty() || Key.allKeys().containsKey(newVal))) {
+                options.setKeyName(newVal);
+            }
+        });
 
         rangeLow.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
@@ -201,6 +208,18 @@ public class MusicianMusicalOptionsPanel extends VBox {
 
     @FXML
     private void initialize() {
+        refreshKeyItems();
+
+        // Auto-sync when keys are added elsewhere, and auto-clean when removed from the
+        // Scene
+        sceneProperty().addListener((_, _, newScene) -> {
+            if (newScene != null) {
+                Key.addKeyRegistryListener(keyRegistryListener);
+                refreshKeyItems();
+            } else {
+                Key.removeKeyRegistryListener(keyRegistryListener);
+            }
+        });
         key.getItems().add("");
         key.getItems().addAll(Key.BUILTIN_KEYS.keySet());
 
@@ -221,7 +240,39 @@ public class MusicianMusicalOptionsPanel extends VBox {
         }
     }
 
-    private static StringConverter<Integer> createNoteStringConverter() {
+    @FXML
+    private void handleAddNewKey() {
+        AddKeyDialog dialog = new AddKeyDialog();
+        dialog.initOwner(getScene().getWindow());
+        dialog.showAndWait().ifPresent(newKey -> {
+            Options.getInstance().addCustomKey(CustomKeyDefinition.fromKey(newKey));
+            key.setValue(newKey.getName());
+        });
+    }
+
+    @FXML
+    private void handleManageKeys() {
+        ManageKeysDialog dialog = new ManageKeysDialog();
+        dialog.initOwner(getScene().getWindow());
+        dialog.showAndWait();
+    }
+
+    private void refreshKeyItems() {
+        String modelKey = options.getKeyName();
+        var updatedItems = new ArrayList<String>();
+        updatedItems.add("");
+        updatedItems.addAll(Key.allKeys().keySet());
+
+        key.getItems().setAll(updatedItems);
+
+        if (modelKey != null && updatedItems.contains(modelKey)) {
+            key.setValue(modelKey);
+        } else {
+            key.setValue("");
+        }
+    }
+
+    static StringConverter<Integer> createNoteStringConverter() {
         return new StringConverter<>() {
             @Override
             public String toString(Integer noteNumber) {
@@ -238,13 +289,11 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 }
                 String trimmed = text.trim();
 
-                // 1. Handle formatted strings like "60 (C 3)" or "0 (C-2)"
                 int parenIndex = trimmed.indexOf('(');
                 if (parenIndex > 0) {
                     trimmed = trimmed.substring(0, parenIndex).trim();
                 }
 
-                // 2. Check numeric MIDI value (0-127)
                 try {
                     int numeric = Integer.parseInt(trimmed);
                     if (numeric >= 0 && numeric <= 127) {
@@ -254,7 +303,6 @@ public class MusicianMusicalOptionsPanel extends VBox {
                     // Not a number; fall through to note name lookup
                 }
 
-                // 3. Check note name match (e.g., "C 3", "C#/D♭ 4", "C-2")
                 int byName = Note.getNoteNumber(trimmed);
                 return byName == Note.REST ? null : byName;
             }
