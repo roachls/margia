@@ -252,8 +252,6 @@ public class Note {
         }
         String trimmed = noteName.trim();
 
-        // 1. Exact match against canonical display names (e.g., "C 3", "C#/D♭ 4",
-        // "C-2")
         Integer exact = NOTE_NUMBERS.get(trimmed);
         if (exact != null) {
             return exact;

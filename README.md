@@ -154,7 +154,7 @@ All session settings are stored in YAML format with a ".margia" extension. Rule-
 			<li><code>busName (String)</code>: the name of the MIDI bus that this Musician should send over. The available options will depend on which external busses are available at runtime. The default is "All Available Busses".</li>
 			<li><code>channel (int, 1-16)</code>: the MIDI channel that this Musician should send on. The default is 0. (NOTE: Java uses 0-based channels 0-15, but in the YAML file and Options window it will always be 1-based 1-16).</li>
 			<li><code>peerIds (List of Integers)</code>: a list of IDs of connected Musicians. Translates into an arrow on the screen.</li>
-			<li>keyName (String)</code>: The name of the set of notes that will be available to this musician. Default is "Chromatic" meaning that all notes are available. For more options, see the <code>Key</code> class.</li>
+			<li>keyName (String)</code>: The name of the set of notes that will be available to this musician. Default is "Chromatic" meaning that all notes are available. For more information, see [more about Keys](docs/more_about_keys.md).</li>
 			<li>range: the range of notes available to a Musician.
 				<ul>
 					<li><code>min (int, 0-127)</code>: the minimum MIDI note available to the Musician. Default is 48.</li>
