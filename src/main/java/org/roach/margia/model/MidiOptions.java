@@ -34,6 +34,7 @@ public class MidiOptions {
     private final Set<String> devicesToSendTiming = new HashSet<>();
     private boolean sendingMidiTimecode;
     private int tempoController;
+    private final StringProperty tempoControllerDevice = new SimpleStringProperty();
     private boolean sendPanMessage = true;
     private int panController = DEFAULT_PAN_CONTROLLER;
     private boolean panWithRelativeLocations = true;
@@ -53,7 +54,7 @@ public class MidiOptions {
     public MidiOptions() {
         // Automatically disable external timing if external MIDI is turned off
         this.usingExternalMidi.addListener((_, _, isExternal) -> {
-            if (!isExternal) {
+            if (isExternal != null && !isExternal.booleanValue()) {
                 this.usingExternalTiming.set(false);
                 this.sendingMidiTimecode = false;
             }
@@ -67,6 +68,12 @@ public class MidiOptions {
         });
 
         this.externalTimingDevice.addListener((_, oldVal, newVal) -> {
+            if (!Objects.equals(oldVal, newVal)) {
+                Options.getInstance().setDirty();
+            }
+        });
+
+        this.tempoControllerDevice.addListener((_, oldVal, newVal) -> {
             if (!Objects.equals(oldVal, newVal)) {
                 Options.getInstance().setDirty();
             }
@@ -145,10 +152,27 @@ public class MidiOptions {
      */
     public void setTempoController(int tempoController) {
         var oldTempoController = this.tempoController;
-        this.tempoController = tempoController;
+        this.tempoController = RangeCheck.check("Tempo MIDI controller", tempoController, 0, 127);
         if (oldTempoController != this.tempoController)
             Options.getInstance().setDirty();
     }
+
+    /**
+     * @return the MIDI input device used for tempo control
+     */
+    public String getTempoControllerDevice() { return tempoControllerDevice.get(); }
+
+    /**
+     * @param tempoControllerDevice the MIDI input device used for tempo control
+     */
+    public void setTempoControllerDevice(String tempoControllerDevice) {
+        this.tempoControllerDevice.set(tempoControllerDevice);
+    }
+
+    /**
+     * @return the JavaFX tempo controller device property
+     */
+    public StringProperty tempoControllerDeviceProperty() { return tempoControllerDevice; }
 
     /**
      * @return the sendPanMessage
@@ -344,7 +368,8 @@ public class MidiOptions {
     @Override
     public String toString() {
         return "MidiOptions [usingExternalMidi=" + usingExternalMidi + ", sendingMidiTimecode=" + sendingMidiTimecode
-                + ", tempoController=" + tempoController + ", sendPanMessage=" + sendPanMessage + ", panController="
+                + ", tempoController=" + tempoController + ", tempoControllerDevice=" + tempoControllerDevice
+                + ", sendPanMessage=" + sendPanMessage + ", panController="
                 + panController + ", panWithRelativeLocations=" + panWithRelativeLocations + ", sendVerticalPanMessage="
                 + sendVerticalPanMessage + ", verticalPanController=" + verticalPanController
                 + ", verticalPanWithRelativeLocations=" + verticalPanWithRelativeLocations + ", usingExternalTiming="
@@ -354,8 +379,8 @@ public class MidiOptions {
     @Override
     public int hashCode() {
         return Objects.hash(panController, panWithRelativeLocations, sendPanMessage, sendVerticalPanMessage,
-                sendingMidiTimecode, tempoController, usingExternalMidi, usingExternalTiming, verticalPanController,
-                verticalPanWithRelativeLocations);
+                sendingMidiTimecode, tempoController, tempoControllerDevice.get(), usingExternalMidi, usingExternalTiming,
+                verticalPanController, verticalPanWithRelativeLocations);
     }
 
     @Override
@@ -370,6 +395,7 @@ public class MidiOptions {
         return panController == other.panController && panWithRelativeLocations == other.panWithRelativeLocations
                 && sendPanMessage == other.sendPanMessage && sendVerticalPanMessage == other.sendVerticalPanMessage
                 && sendingMidiTimecode == other.sendingMidiTimecode && tempoController == other.tempoController
+                && Objects.equals(tempoControllerDevice.get(), other.tempoControllerDevice.get())
                 && usingExternalMidi == other.usingExternalMidi && usingExternalTiming == other.usingExternalTiming
                 && verticalPanController == other.verticalPanController
                 && verticalPanWithRelativeLocations == other.verticalPanWithRelativeLocations;
@@ -386,6 +412,7 @@ public class MidiOptions {
         this.devicesToSendTiming.addAll(other.devicesToSendTiming);
         this.sendingMidiTimecode = other.sendingMidiTimecode;
         this.tempoController = other.tempoController;
+        this.tempoControllerDevice.set(other.tempoControllerDevice.get());
         this.sendPanMessage = other.sendPanMessage;
         this.panController = other.panController;
         this.panWithRelativeLocations = other.panWithRelativeLocations;

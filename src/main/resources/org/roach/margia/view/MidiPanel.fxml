@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
@@ -8,6 +9,7 @@
 <?import javafx.scene.control.Tooltip?>
 <?import javafx.scene.layout.ColumnConstraints?>
 <?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.RowConstraints?>
 <?import javafx.scene.layout.VBox?>
 
@@ -24,6 +26,8 @@
 			<ColumnConstraints percentWidth="80.0" />
 		</columnConstraints>
 		<rowConstraints>
+			<RowConstraints />
+			<RowConstraints />
 			<RowConstraints />
 			<RowConstraints />
 			<RowConstraints />
@@ -62,87 +66,109 @@
 			promptText="Select MIDI input device" maxWidth="Infinity"
 			GridPane.columnIndex="1" GridPane.rowIndex="2" />
 
-		<!-- Row 3: Send MIDI Timecode -->
+		<!-- Row 3: Tempo controller device -->
+		<Label fx:id="tempoControllerDeviceLabel" text="Tempo input device"
+			labelFor="$tempoControllerDevice" GridPane.columnIndex="0"
+			GridPane.rowIndex="3" />
+		<ComboBox fx:id="tempoControllerDevice"
+			promptText="Select MIDI input device" maxWidth="Infinity"
+			GridPane.columnIndex="1" GridPane.rowIndex="3" />
+
+		<!-- Row 4: Tempo controller CC -->
+		<Label fx:id="tempoControllerLabel" text="Tempo controller (CC)"
+			labelFor="$tempoController" GridPane.columnIndex="0"
+			GridPane.rowIndex="4" />
+		<HBox spacing="8.0" GridPane.columnIndex="1" GridPane.rowIndex="4">
+			<Spinner fx:id="tempoController" editable="true" prefWidth="100.0">
+				<valueFactory>
+					<SpinnerValueFactory.IntegerSpinnerValueFactory
+						min="0" max="127" amountToStepBy="1" />
+				</valueFactory>
+			</Spinner>
+			<Button fx:id="learnTempoController" text="Learn" />
+		</HBox>
+
+		<!-- Row 5: Send MIDI Timecode -->
 		<CheckBox fx:id="sendMidiTimecode" text="Send MIDI Timecode"
-			GridPane.columnIndex="0" GridPane.rowIndex="3"
+			GridPane.columnIndex="0" GridPane.rowIndex="5"
 			GridPane.columnSpan="2" />
 
-		<!-- Row 4: Send stereo panning -->
+		<!-- Row 6: Send stereo panning -->
 		<CheckBox fx:id="sendPanMessage" text="Send stereo panning"
-			GridPane.columnIndex="0" GridPane.rowIndex="4"
+			GridPane.columnIndex="0" GridPane.rowIndex="6"
 			GridPane.columnSpan="2" />
 
-		<!-- Row 5: Pan controller -->
+		<!-- Row 7: Pan controller -->
 		<Label fx:id="panControllerLabel" text="Pan controller"
 			labelFor="$panController" GridPane.columnIndex="0"
-			GridPane.rowIndex="5" />
+			GridPane.rowIndex="7" />
 		<Spinner fx:id="panController" id="Pan controller"
-			editable="true" GridPane.columnIndex="1" GridPane.rowIndex="5">
+			editable="true" GridPane.columnIndex="1" GridPane.rowIndex="7">
 			<valueFactory>
 				<SpinnerValueFactory.IntegerSpinnerValueFactory
 					min="0" max="127" amountToStepBy="1" />
 			</valueFactory>
 		</Spinner>
 
-		<!-- Row 6: Pan with relative locations -->
+		<!-- Row 8: Pan with relative locations -->
 		<CheckBox fx:id="panWithRelativeLocations"
 			text="Pan with relative locations" GridPane.columnIndex="0"
-			GridPane.rowIndex="6" GridPane.columnSpan="2">
+			GridPane.rowIndex="8" GridPane.columnSpan="2">
 			<tooltip>
 				<Tooltip
 					text="If set, stereo panning will be relative to the location of the left-most and right-most components; otherwise it will be relative to the screen" />
 			</tooltip>
 		</CheckBox>
 
-		<!-- Row 7: Send vertical panning -->
+		<!-- Row 9: Send vertical panning -->
 		<CheckBox fx:id="sendVerticalPanMessage"
 			text="Send vertical panning" GridPane.columnIndex="0"
-			GridPane.rowIndex="7" GridPane.columnSpan="2" />
+			GridPane.rowIndex="9" GridPane.columnSpan="2" />
 
-		<!-- Row 8: Vertical pan controller -->
+		<!-- Row 10: Vertical pan controller -->
 		<Label fx:id="verticalPanControllerLabel"
 			text="Vertical pan controller" labelFor="$verticalPanController"
-			GridPane.columnIndex="0" GridPane.rowIndex="8" />
+			GridPane.columnIndex="0" GridPane.rowIndex="10" />
 		<Spinner fx:id="verticalPanController"
 			id="Vertical pan controller" editable="true" GridPane.columnIndex="1"
-			GridPane.rowIndex="8">
+			GridPane.rowIndex="10">
 			<valueFactory>
 				<SpinnerValueFactory.IntegerSpinnerValueFactory
 					min="0" max="127" amountToStepBy="1" />
 			</valueFactory>
 		</Spinner>
 
-		<!-- Row 9: Vertical pan with relative locations -->
+		<!-- Row 11: Vertical pan with relative locations -->
 		<CheckBox fx:id="verticalPanWithRelativeLocations"
 			text="Vertical pan with relative locations" GridPane.columnIndex="0"
-			GridPane.rowIndex="9" GridPane.columnSpan="2">
+			GridPane.rowIndex="11" GridPane.columnSpan="2">
 			<tooltip>
 				<Tooltip
 					text="If set, vertical panning will be relative to the location of the top-most and bottom-most components; otherwise it will be relative to the screen" />
 			</tooltip>
 		</CheckBox>
 
-		<!-- Row 10: Send depth -->
+		<!-- Row 12: Send depth -->
 		<CheckBox fx:id="sendDepthMessage" text="Send depth CC"
-			GridPane.columnIndex="0" GridPane.rowIndex="10"
+			GridPane.columnIndex="0" GridPane.rowIndex="12"
 			GridPane.columnSpan="2" />
 
-		<!-- Row 11: Depth controller -->
+		<!-- Row 13: Depth controller -->
 		<Label fx:id="depthControllerLabel" text="Depth controller"
 			labelFor="$depthController" GridPane.columnIndex="0"
-			GridPane.rowIndex="11" />
+			GridPane.rowIndex="13" />
 		<Spinner fx:id="depthController" id="Depth controller"
-			editable="true" GridPane.columnIndex="1" GridPane.rowIndex="11">
+			editable="true" GridPane.columnIndex="1" GridPane.rowIndex="13">
 			<valueFactory>
 				<SpinnerValueFactory.IntegerSpinnerValueFactory
 					min="0" max="127" amountToStepBy="1" />
 			</valueFactory>
 		</Spinner>
 
-		<!-- Row 12: Depth with relative locations -->
+		<!-- Row 14: Depth with relative locations -->
 		<CheckBox fx:id="depthWithRelativeLocations"
 			text="Depth with relative locations" GridPane.columnIndex="0"
-			GridPane.rowIndex="12" GridPane.columnSpan="2">
+			GridPane.rowIndex="14" GridPane.columnSpan="2">
 			<tooltip>
 				<Tooltip
 					text="If set, depth CC will be relative to the location of the closest and farthest components; otherwise it will be relative to the screen" />

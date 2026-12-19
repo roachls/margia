@@ -8,6 +8,7 @@ import javax.measure.Quantity;
 import javax.measure.quantity.Time;
 import javax.sound.midi.ShortMessage;
 
+import org.roach.margia.controller.MidiController;
 import org.roach.margia.controller.MidiController.MidiReceiver;
 import org.roach.margia.controller.Transport;
 import org.roach.margia.storage.Options;
@@ -29,6 +30,8 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final Logger logger = LoggerFactory.getLogger(getClass());
+    private final MidiReceiver tempoControllerReceiver = this::receiveTempoController;
+    private String boundTempoControllerDevice;
 
     /**
      * @param transport the transport to control
@@ -44,6 +47,11 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
 
         Options.getInstance().getMusicOptions().tempoProperty().addListener((_, _, newVal) -> {
             updateTempo(newVal.intValue());
+        });
+        var midiOptions = Options.getInstance().getMidiOptions();
+        bindToTempoControllerDevice(midiOptions.getTempoControllerDevice());
+        midiOptions.tempoControllerDeviceProperty().addListener((_, _, newDevice) -> {
+            bindToTempoControllerDevice(newDevice);
         });
         updateTempo(Options.getInstance().getMusicOptions().getTempo());
     }
@@ -108,6 +116,43 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
     @Override
     public boolean isRunning() { return running.get(); }
 
+    private synchronized void bindToTempoControllerDevice(String deviceName) {
+        var midiController = MidiController.getInstance();
+        if (boundTempoControllerDevice != null) {
+            var oldReceiver = midiController.getExternalReceiver(boundTempoControllerDevice);
+            if (oldReceiver != null) {
+                oldReceiver.unregisterReceiver(tempoControllerReceiver);
+            }
+        }
+
+        boundTempoControllerDevice = deviceName;
+        if (deviceName != null && !deviceName.isBlank()) {
+            var externalReceiver = midiController.getExternalReceiver(deviceName);
+            if (externalReceiver != null) {
+                externalReceiver.registerReceiver(tempoControllerReceiver);
+            }
+        }
+    }
+
+    private void receiveTempoController(ShortMessage message) {
+        var midiOptions = Options.getInstance().getMidiOptions();
+        if (!active.get() || !midiOptions.isUsingExternalMidi()
+                || message.getCommand() != ShortMessage.CONTROL_CHANGE) {
+            return;
+        }
+
+        int controller = midiOptions.getTempoController();
+        if (controller == 0 || message.getData1() != controller) {
+            return;
+        }
+
+        var musicOptions = Options.getInstance().getMusicOptions();
+        var min = musicOptions.getTempoMinimum();
+        var max = musicOptions.getTempoMaximum();
+        var newTempo = (int) Math.round(message.getData2() / 127d * (max - min) + min);
+        Platform.runLater(() -> musicOptions.setTempo(newTempo));
+    }
+
     @Override
     public void receive(ShortMessage message) {
         // Ignore MIDI transport/tempo controls if external clock is currently active
@@ -143,12 +188,6 @@ public class InternalTimingSource implements TimingSource, MidiReceiver {
                     stop();
                     transport.reset();
                 });
-            } else if (cc == Options.getInstance().getMidiOptions().getTempoController()) {
-                var opts = Options.getInstance().getMusicOptions();
-                var min = opts.getTempoMinimum();
-                var max = opts.getTempoMaximum();
-                var newTempo = (int) Math.round(val / 127d * (max - min) + min);
-                Platform.runLater(() -> opts.setTempo(newTempo));
             }
         }
     }

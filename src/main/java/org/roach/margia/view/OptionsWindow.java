@@ -316,6 +316,8 @@ class OptionsWindow extends BorderPane {
             uiPanel.show3dGuidelines.setSelected(options.getUiOptions().isShowGuidelines());
             miscPanel.randomSeedSpinner.getValueFactory().setValue(options.getRandomSeed());
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
+            midiPanel.tempoController.getValueFactory().setValue(options.getMidiOptions().getTempoController());
+            midiPanel.tempoControllerDevice.setValue(options.getMidiOptions().getTempoControllerDevice());
             midiPanel.sendMidiTimecode.setSelected(options.getMidiOptions().isSendingMidiTimecode());
             midiPanel.sendPanMessage.setSelected(options.getMidiOptions().isSendPanMessage());
             midiPanel.panController.getValueFactory().setValue(options.getMidiOptions().getPanController());
