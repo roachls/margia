@@ -62,7 +62,7 @@ public class MidiController implements ChangeListener {
     private final ScheduledExecutorService scheduledExecutor = Executors
             .newScheduledThreadPool(Runtime.getRuntime().availableProcessors(), new NamedThreadFactory("controller"));
     private final ExecutorService immediateExecutor = Executors.newVirtualThreadPerTaskExecutor();
-    private final Map<String, Map<Integer, List<Chord>>> chordsToPlayNextPerDevice = new ConcurrentHashMap<>();
+    private final Map<String, Map<Integer, List<QueuedChord>>> chordsToPlayNextPerDevice = new ConcurrentHashMap<>();
     private final ShortMessage timingPulse;
     private final AtomicBoolean sending = new AtomicBoolean();
     private static MidiController instance;
@@ -274,12 +274,24 @@ public class MidiController implements ChangeListener {
      * @param chord       chord to send
      */
     public void playChord(String busName, int midiChannel, Chord chord) {
+        playChord(busName, midiChannel, chord, -1);
+    }
+
+    /**
+     * Set the given chord to play next, optionally selecting a General MIDI instrument first.
+     *
+     * @param busName MIDI bus to send to
+     * @param midiChannel MIDI channel to send on
+     * @param chord chord to send
+     * @param instrumentProgram General MIDI program number (0-127), or {@code -1} to leave it unchanged
+     */
+    public void playChord(String busName, int midiChannel, Chord chord, int instrumentProgram) {
         if (busName == null)
             return;
         if (!outputReceivers.containsKey(busName)) {
             tryToObtainReceiverForBus(busName);
         }
-        addChordsThisTick(busName, midiChannel, chord);
+        addChordsThisTick(busName, midiChannel, chord, instrumentProgram);
     }
 
     private synchronized void tryToObtainReceiverForBus(String busName) {
@@ -343,11 +355,11 @@ public class MidiController implements ChangeListener {
         }
     }
 
-    private void addChordsThisTick(String busName, int midiChannel, Chord chord) {
+    private void addChordsThisTick(String busName, int midiChannel, Chord chord, int instrumentProgram) {
         var chordsForBus = chordsToPlayNextPerDevice.computeIfAbsent(busName, _ -> new ConcurrentHashMap<>());
         var listOfChords = chordsForBus.computeIfAbsent(midiChannel,
                 _ -> Collections.synchronizedList(new ArrayList<>()));
-        listOfChords.add(chord);
+        listOfChords.add(new QueuedChord(chord, instrumentProgram));
     }
 
     /**
@@ -362,17 +374,22 @@ public class MidiController implements ChangeListener {
                 var chordList = chordsToPlayNext.remove(ch);
                 if (chordList != null && !chordList.isEmpty()) {
                     final int channel = ch;
-                    final List<Chord> snapshot = List.copyOf(chordList);
+                    final List<QueuedChord> snapshot = List.copyOf(chordList);
                     immediateExecutor.submit(() -> {
                         Receiver receiver = outputReceivers.get(busName);
-                        for (var chord : snapshot) {
+                        for (var queuedChord : snapshot) {
+                            var chord = queuedChord.chord();
+                            if (receiver != null && queuedChord.instrumentProgram() >= 0) {
+                                sendProgramChange(receiver, channel, queuedChord.instrumentProgram());
+                            }
                             for (var noteInfo : chord.getNotes()) {
                                 play(receiver, channel, noteInfo, NOTE_ON, chord.getVelocity());
                             }
                         }
                     });
                     int currentTempo = Options.getInstance().getMusicOptions().getTempo();
-                    for (var chord : snapshot) {
+                    for (var queuedChord : snapshot) {
+                        var chord = queuedChord.chord();
                         var noteLengthInMillis = (int) (Length.getMillisForTempo(chord.getLength(), currentTempo)
                                 .getValue().doubleValue() * 0.95);
                         scheduledExecutor.schedule(() -> {
@@ -443,6 +460,16 @@ public class MidiController implements ChangeListener {
             LOGGER.atError().setCause(e).log("Error sending MIDI clock stop message");
         }
     }
+
+    private static void sendProgramChange(Receiver receiver, int midiChannel, int instrumentProgram) {
+        try {
+            receiver.send(new ShortMessage(PROGRAM_CHANGE, midiChannel, instrumentProgram, 0), -1);
+        } catch (InvalidMidiDataException e) {
+            LOGGER.atError().setCause(e).log("Invalid MIDI program change");
+        }
+    }
+
+    private record QueuedChord(Chord chord, int instrumentProgram) { }
 
     private static void play(Receiver primaryReceiver, int midiChannel, Integer note, int eventType, int velocity) {
         if (primaryReceiver == null || note == null)

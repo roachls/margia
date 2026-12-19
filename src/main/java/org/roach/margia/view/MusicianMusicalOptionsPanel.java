@@ -31,6 +31,8 @@ public class MusicianMusicalOptionsPanel extends VBox {
     @FXML
     private CheckBox adjustOutOfRangeNotesByOctaves;
     @FXML
+    private ComboBox<String> instrument;
+    @FXML
     private Spinner<Integer> channel;
     @FXML
     private ComboBox<String> device;
@@ -56,6 +58,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
         rangeLow.getValueFactory().setValue(options.getRange().low());
         rangeHi.getValueFactory().setValue(options.getRange().high());
         adjustOutOfRangeNotesByOctaves.setSelected(options.isAdjustOutOfRangeNotesByOctaves());
+        instrument.getSelectionModel().select(options.getInstrumentProgram() + 1);
         channel.getValueFactory().setValue(options.getChannel() + 1);
         device.setValue(options.getDeviceName());
 
@@ -80,6 +83,12 @@ public class MusicianMusicalOptionsPanel extends VBox {
 
         adjustOutOfRangeNotesByOctaves.selectedProperty().addListener((_, _, selected) ->
                 options.setAdjustOutOfRangeNotesByOctaves(selected));
+
+        instrument.valueProperty().addListener((_, _, selected) -> {
+            if (selected != null) {
+                options.setInstrumentProgram(instrument.getSelectionModel().getSelectedIndex() - 1);
+            }
+        });
 
         channel.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
@@ -121,6 +130,13 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 .allMatch(adjust -> adjust == firstAdjustOutOfRangeNotesByOctaves);
         if (allAdjustmentsSame) {
             options.setAdjustOutOfRangeNotesByOctaves(firstAdjustOutOfRangeNotesByOctaves);
+        }
+
+        var firstInstrumentProgram = optionsList.get(0).getInstrumentProgram();
+        var allInstrumentsSame = optionsList.stream().map(MusicianOptions::getInstrumentProgram)
+                .allMatch(program -> program == firstInstrumentProgram);
+        if (allInstrumentsSame) {
+            options.setInstrumentProgram(firstInstrumentProgram);
         }
 
         var firstChannel = optionsList.get(0).getChannel();
@@ -178,6 +194,21 @@ public class MusicianMusicalOptionsPanel extends VBox {
             setMismatchHighlight(adjustOutOfRangeNotesByOctaves, false);
             options.setAdjustOutOfRangeNotesByOctaves(selected);
             others.forEach(o -> o.adjustOutOfRangeNotesByOctaves.setSelected(selected));
+        });
+
+        if (allInstrumentsSame) {
+            instrument.getSelectionModel().select(firstInstrumentProgram + 1);
+        } else {
+            instrument.setPromptText("Multiple values");
+        }
+        setMismatchHighlight(instrument, !allInstrumentsSame);
+        instrument.valueProperty().addListener((_, _, selected) -> {
+            if (selected != null) {
+                int program = instrument.getSelectionModel().getSelectedIndex() - 1;
+                setMismatchHighlight(instrument, false);
+                options.setInstrumentProgram(program);
+                others.forEach(o -> o.instrument.getSelectionModel().select(program + 1));
+            }
         });
 
         // MIDI Channel Spinner
@@ -243,6 +274,8 @@ public class MusicianMusicalOptionsPanel extends VBox {
         });
         key.getItems().add("");
         key.getItems().addAll(Key.BUILTIN_KEYS.keySet());
+        instrument.getItems().add("Use device default");
+        instrument.getItems().addAll(GeneralMidiInstrument.NAMES);
 
         var availableDevices = new TreeSet<String>();
         availableDevices.add("");

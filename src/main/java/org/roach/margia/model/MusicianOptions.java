@@ -30,6 +30,7 @@ public class MusicianOptions {
     private String keyName = Key.Chromatic.getName();
     private NoteRange range = new NoteRange(48, 92);
     private boolean adjustOutOfRangeNotesByOctaves = true;
+    private int instrumentProgram = -1;
     /**
      * property for storing the peer IDs
      */
@@ -182,12 +183,30 @@ public class MusicianOptions {
         }
     }
 
+    /**
+     * @return the General MIDI program number, or {@code -1} to use the device's default
+     */
+    public int getInstrumentProgram() { return instrumentProgram; }
+
+    /**
+     * @param instrumentProgram General MIDI program number (0-127), or {@code -1} for the device default
+     */
+    public void setInstrumentProgram(int instrumentProgram) {
+        if (instrumentProgram < -1 || instrumentProgram > 127) {
+            throw new IllegalArgumentException("Instrument program must be -1 or between 0 and 127");
+        }
+        if (this.instrumentProgram != instrumentProgram) {
+            this.instrumentProgram = instrumentProgram;
+            Options.getInstance().setDirty();
+        }
+    }
+
     @Override
     public String toString() {
         return "MusicianOptions [id=" + id + ", deviceName=" + deviceName + ", channel=" + channel + ", peerIds="
                 + peerIds + ", muted=" + muted + ", listening=" + listening + ", ruleOptions=" + ruleOptions
                 + ", keyName=" + keyName + ", range=" + range + ", adjustOutOfRangeNotesByOctaves="
-                + adjustOutOfRangeNotesByOctaves + "]";
+                + adjustOutOfRangeNotesByOctaves + ", instrumentProgram=" + instrumentProgram + "]";
     }
 
     /**
@@ -207,6 +226,7 @@ public class MusicianOptions {
         copy.keyName = keyName;
         copy.range = range.copy();
         copy.adjustOutOfRangeNotesByOctaves = adjustOutOfRangeNotesByOctaves;
+        copy.instrumentProgram = instrumentProgram;
         copy.id = newId;
         copy.deviceName = deviceName;
         return copy;
@@ -225,6 +245,7 @@ public class MusicianOptions {
         target.setMuted(this.muted.get());
         target.setRange(this.range.copy());
         target.setAdjustOutOfRangeNotesByOctaves(this.adjustOutOfRangeNotesByOctaves);
+        target.setInstrumentProgram(this.instrumentProgram);
         target.setDeviceName(this.deviceName);
         this.ruleOptions.copyInto(target.ruleOptions);
         Options.getInstance().setDirty();
@@ -233,7 +254,7 @@ public class MusicianOptions {
     @Override
     public int hashCode() {
         return Objects.hash(deviceName, channel, id, keyName, listening, muted, peerIds, range,
-                adjustOutOfRangeNotesByOctaves, ruleOptions);
+                adjustOutOfRangeNotesByOctaves, instrumentProgram, ruleOptions);
     }
 
     @Override
@@ -249,7 +270,7 @@ public class MusicianOptions {
                 && Objects.equals(keyName, other.keyName) && listening == other.listening && muted == other.muted
                 && Objects.equals(peerIds, other.peerIds) && Objects.equals(range, other.range)
                 && adjustOutOfRangeNotesByOctaves == other.adjustOutOfRangeNotesByOctaves
-                && Objects.equals(ruleOptions, other.ruleOptions);
+                && instrumentProgram == other.instrumentProgram && Objects.equals(ruleOptions, other.ruleOptions);
     }
 
 }

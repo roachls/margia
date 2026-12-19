@@ -142,7 +142,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             }
         }
         controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(),
-                chord.withNotes(adjustedNotes));
+                chord.withNotes(adjustedNotes), musicianOptions.getInstrumentProgram());
         propertyChange.firePropertyChange(LAST_CHORD_PROPERTY, myLastChord, chord);
         myLastChord = chord;
         chordsIvePlayed++;
