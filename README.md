@@ -104,8 +104,8 @@ All session settings are stored in YAML format with a ".margia" extension. Rule-
 	<li>Music options
 		<ul>
 			<li><code>tempo (int)</code>: the tempo to play in beats-per-minute. Default is 60.</li>
-			<li><code>tempoMinimum (int)</code>: the minimum tempo to allow if using an external MIDI controller to change it. Default is 30.</li>
-			<li><code>tempoMaximum (int)</code>: the maximum tempo to allow if using an external MIDI controller to change it. Default is 120.</li>
+			<li><code>tempoMinimum (int)</code>: the minimum tempo to allow if using an external MIDI controller to change it. Default is 30. This can be configured in the MIDI options panel when a tempo controller is mapped.</li>
+			<li><code>tempoMaximum (int)</code>: the maximum tempo to allow if using an external MIDI controller to change it. Default is 120. This can be configured in the MIDI options panel when a tempo controller is mapped.</li>
 			<li><code>maxQueueSize (int)</code>: the maximum number of MusicianMessages to allow a musician to have in its queue. Once the queue reaches this size, older messages will be replaced by newer messages. Used to prevent excessive memory usage. Default is 12.</li>
 		</ul>
 	</li>

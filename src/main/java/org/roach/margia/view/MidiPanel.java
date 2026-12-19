@@ -32,6 +32,10 @@ public class MidiPanel extends VBox implements MidiReceiver {
     @FXML
     Button learnTempoController;
     @FXML
+    Spinner<Integer> tempoMinimum;
+    @FXML
+    Spinner<Integer> tempoMaximum;
+    @FXML
     CheckBox sendMidiTimecode;
     @FXML
     CheckBox sendPanMessage;
@@ -58,6 +62,10 @@ public class MidiPanel extends VBox implements MidiReceiver {
     private Label tempoControllerDeviceLabel;
     @FXML
     private Label tempoControllerLabel;
+    @FXML
+    private Label tempoMinimumLabel;
+    @FXML
+    private Label tempoMaximumLabel;
     @FXML
     private Label panControllerLabel;
     @FXML
@@ -100,6 +108,19 @@ public class MidiPanel extends VBox implements MidiReceiver {
         tempoController.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
                 midiOpts.setTempoController(newVal);
+            }
+        });
+        var musicOpts = Options.getInstance().getMusicOptions();
+        tempoMinimum.getValueFactory().setValue(musicOpts.getTempoMinimum());
+        tempoMaximum.getValueFactory().setValue(musicOpts.getTempoMaximum());
+        tempoMinimum.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                musicOpts.setTempoMinimum(newVal);
+            }
+        });
+        tempoMaximum.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                musicOpts.setTempoMaximum(newVal);
             }
         });
         tempoControllerDevice.valueProperty().addListener((_, _, _) -> stopLearningTempoController());
@@ -168,6 +189,15 @@ public class MidiPanel extends VBox implements MidiReceiver {
         tempoControllerLabel.disableProperty().bind(externalNotSelected);
         learnTempoController.disableProperty()
                 .bind(externalNotSelected.or(tempoControllerDevice.valueProperty().isNull()));
+        var tempoControllerUnmapped = javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> !external.isSelected() || tempoControllerDevice.getValue() == null
+                        || tempoControllerDevice.getValue().isBlank() || tempoController.getValue() == null
+                        || tempoController.getValue() == 0,
+                external.selectedProperty(), tempoControllerDevice.valueProperty(), tempoController.valueProperty());
+        tempoMinimum.disableProperty().bind(tempoControllerUnmapped);
+        tempoMinimumLabel.disableProperty().bind(tempoControllerUnmapped);
+        tempoMaximum.disableProperty().bind(tempoControllerUnmapped);
+        tempoMaximumLabel.disableProperty().bind(tempoControllerUnmapped);
         if (externalTimingDeviceLabel != null) {
             externalTimingDeviceLabel.disableProperty().bind(externalTimingDisabled);
         }

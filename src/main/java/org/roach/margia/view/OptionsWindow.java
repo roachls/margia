@@ -318,6 +318,8 @@ class OptionsWindow extends BorderPane {
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
             midiPanel.tempoController.getValueFactory().setValue(options.getMidiOptions().getTempoController());
             midiPanel.tempoControllerDevice.setValue(options.getMidiOptions().getTempoControllerDevice());
+            midiPanel.tempoMinimum.getValueFactory().setValue(options.getMusicOptions().getTempoMinimum());
+            midiPanel.tempoMaximum.getValueFactory().setValue(options.getMusicOptions().getTempoMaximum());
             midiPanel.sendMidiTimecode.setSelected(options.getMidiOptions().isSendingMidiTimecode());
             midiPanel.sendPanMessage.setSelected(options.getMidiOptions().isSendPanMessage());
             midiPanel.panController.getValueFactory().setValue(options.getMidiOptions().getPanController());
