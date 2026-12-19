@@ -31,6 +31,7 @@
 			<RowConstraints />
 			<RowConstraints />
 			<RowConstraints />
+			<RowConstraints />
 		</rowConstraints>
 
 		<!-- Row 0: Key -->
@@ -84,5 +85,11 @@
 			GridPane.columnIndex="0" GridPane.rowIndex="5" />
 		<ComboBox fx:id="device" maxWidth="1.7976931348623157E308"
 			GridPane.columnIndex="1" GridPane.rowIndex="5" />
+
+		<Label text="General MIDI instrument" labelFor="$instrument"
+			GridPane.columnIndex="0" GridPane.rowIndex="6" />
+		<ComboBox fx:id="instrument" promptText="Use device default"
+			maxWidth="1.7976931348623157E308"
+			GridPane.columnIndex="1" GridPane.rowIndex="6" />
 	</GridPane>
 </fx:root>
