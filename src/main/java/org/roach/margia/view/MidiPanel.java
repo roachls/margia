@@ -2,9 +2,13 @@ package org.roach.margia.view;
 
 import java.io.IOException;
 
+import javax.sound.midi.ShortMessage;
+
 import org.roach.margia.controller.MidiController;
+import org.roach.margia.controller.MidiController.MidiReceiver;
 import org.roach.margia.storage.Options;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.*;
@@ -13,7 +17,7 @@ import javafx.scene.layout.VBox;
 /**
  * The panel for choosing MIDI options
  */
-public class MidiPanel extends VBox {
+public class MidiPanel extends VBox implements MidiReceiver {
 
     @FXML
     CheckBox external;
@@ -21,6 +25,16 @@ public class MidiPanel extends VBox {
     CheckBox useExternalTiming;
     @FXML
     ComboBox<String> externalTimingDevice;
+    @FXML
+    ComboBox<String> tempoControllerDevice;
+    @FXML
+    Spinner<Integer> tempoController;
+    @FXML
+    Button learnTempoController;
+    @FXML
+    Spinner<Integer> tempoMinimum;
+    @FXML
+    Spinner<Integer> tempoMaximum;
     @FXML
     CheckBox sendMidiTimecode;
     @FXML
@@ -45,11 +59,21 @@ public class MidiPanel extends VBox {
     @FXML
     private Label externalTimingDeviceLabel;
     @FXML
+    private Label tempoControllerDeviceLabel;
+    @FXML
+    private Label tempoControllerLabel;
+    @FXML
+    private Label tempoMinimumLabel;
+    @FXML
+    private Label tempoMaximumLabel;
+    @FXML
     private Label panControllerLabel;
     @FXML
     private Label verticalPanControllerLabel;
     @FXML
     private Label depthControllerLabel;
+    private volatile boolean learningTempoController;
+    private MidiController.ExternalReceiver learningReceiver;
 
     /**
      * Constructor
@@ -70,13 +94,42 @@ public class MidiPanel extends VBox {
     private void initialize() {
         var midiOpts = Options.getInstance().getMidiOptions();
 
-        // Populate available MIDI input devices for external clock selection
-        externalTimingDevice.getItems().setAll(MidiController.getInstance().getInputDeviceNames());
+        // Populate available MIDI input devices for external clock and tempo control
+        var inputDeviceNames = MidiController.getInstance().getInputDeviceNames();
+        externalTimingDevice.getItems().setAll(inputDeviceNames);
+        tempoControllerDevice.getItems().setAll(inputDeviceNames);
 
         // Initialize all controls from saved options
         external.selectedProperty().bindBidirectional(midiOpts.usingExternalMidiProperty());
         useExternalTiming.selectedProperty().bindBidirectional(midiOpts.usingExternalTimingProperty());
         externalTimingDevice.valueProperty().bindBidirectional(midiOpts.externalTimingDeviceProperty());
+        tempoControllerDevice.valueProperty().bindBidirectional(midiOpts.tempoControllerDeviceProperty());
+        tempoController.getValueFactory().setValue(midiOpts.getTempoController());
+        tempoController.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                midiOpts.setTempoController(newVal);
+            }
+        });
+        var musicOpts = Options.getInstance().getMusicOptions();
+        tempoMinimum.getValueFactory().setValue(musicOpts.getTempoMinimum());
+        tempoMaximum.getValueFactory().setValue(musicOpts.getTempoMaximum());
+        tempoMinimum.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                musicOpts.setTempoMinimum(newVal);
+            }
+        });
+        tempoMaximum.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                musicOpts.setTempoMaximum(newVal);
+            }
+        });
+        tempoControllerDevice.valueProperty().addListener((_, _, _) -> stopLearningTempoController());
+        external.selectedProperty().addListener((_, _, selected) -> {
+            if (!selected) {
+                stopLearningTempoController();
+            }
+        });
+        learnTempoController.setOnAction(_ -> toggleTempoControllerLearning());
 
         sendMidiTimecode.setSelected(midiOpts.isSendingMidiTimecode());
         sendPanMessage.setSelected(midiOpts.isSendPanMessage());
@@ -130,6 +183,21 @@ public class MidiPanel extends VBox {
 
         useExternalTiming.disableProperty().bind(externalNotSelected);
         externalTimingDevice.disableProperty().bind(externalTimingDisabled);
+        tempoControllerDevice.disableProperty().bind(externalNotSelected);
+        tempoControllerDeviceLabel.disableProperty().bind(externalNotSelected);
+        tempoController.disableProperty().bind(externalNotSelected);
+        tempoControllerLabel.disableProperty().bind(externalNotSelected);
+        learnTempoController.disableProperty()
+                .bind(externalNotSelected.or(tempoControllerDevice.valueProperty().isNull()));
+        var tempoControllerUnmapped = javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> !external.isSelected() || tempoControllerDevice.getValue() == null
+                        || tempoControllerDevice.getValue().isBlank() || tempoController.getValue() == null
+                        || tempoController.getValue() == 0,
+                external.selectedProperty(), tempoControllerDevice.valueProperty(), tempoController.valueProperty());
+        tempoMinimum.disableProperty().bind(tempoControllerUnmapped);
+        tempoMinimumLabel.disableProperty().bind(tempoControllerUnmapped);
+        tempoMaximum.disableProperty().bind(tempoControllerUnmapped);
+        tempoMaximumLabel.disableProperty().bind(tempoControllerUnmapped);
         if (externalTimingDeviceLabel != null) {
             externalTimingDeviceLabel.disableProperty().bind(externalTimingDisabled);
         }
@@ -151,6 +219,49 @@ public class MidiPanel extends VBox {
         depthController.disableProperty().bind(depthPropertiesDisabled);
         depthControllerLabel.disableProperty().bind(depthPropertiesDisabled);
         depthWithRelativeLocations.disableProperty().bind(depthPropertiesDisabled);
+    }
+
+    private void toggleTempoControllerLearning() {
+        if (learningTempoController) {
+            stopLearningTempoController();
+            return;
+        }
+
+        var deviceName = tempoControllerDevice.getValue();
+        learningReceiver = MidiController.getInstance().getExternalReceiver(deviceName);
+        if (learningReceiver == null) {
+            new Alert(Alert.AlertType.WARNING, "Unable to open the selected MIDI input device.", ButtonType.OK)
+                    .showAndWait();
+            return;
+        }
+
+        learningTempoController = true;
+        learnTempoController.setText("Listening...");
+        learningReceiver.registerReceiver(this);
+    }
+
+    private void stopLearningTempoController() {
+        learningTempoController = false;
+        if (learningReceiver != null) {
+            learningReceiver.unregisterReceiver(this);
+            learningReceiver = null;
+        }
+        if (learnTempoController != null) {
+            learnTempoController.setText("Learn");
+        }
+    }
+
+    @Override
+    public void receive(ShortMessage message) {
+        if (learningTempoController && message.getCommand() == ShortMessage.CONTROL_CHANGE) {
+            int controllerNumber = message.getData1();
+            Platform.runLater(() -> {
+                if (learningTempoController) {
+                    tempoController.getValueFactory().setValue(controllerNumber);
+                    stopLearningTempoController();
+                }
+            });
+        }
     }
 
     @Override

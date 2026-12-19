@@ -187,9 +187,14 @@ public class MidiController implements ChangeListener {
         this.inputDevices.clear();
 
         var registeredInputDevices = new HashSet<String>();
-        var externalTimingDevice = Options.getInstance().getMidiOptions().getExternalTimingDevice();
+        var midiOptions = Options.getInstance().getMidiOptions();
+        var externalTimingDevice = midiOptions.getExternalTimingDevice();
         if (externalTimingDevice != null && !externalTimingDevice.isBlank()) {
             registeredInputDevices.add(externalTimingDevice);
+        }
+        var tempoControllerDevice = midiOptions.getTempoControllerDevice();
+        if (tempoControllerDevice != null && !tempoControllerDevice.isBlank()) {
+            registeredInputDevices.add(tempoControllerDevice);
         }
         registeredInputDevices.addAll(Options.getInstance().getMusicians().values().stream()
                 .map(MusicianOptions::getRuleOptions).filter(ro -> "receiver".equals(ro.getName()))
