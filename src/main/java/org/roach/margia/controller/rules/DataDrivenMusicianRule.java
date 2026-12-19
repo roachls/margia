@@ -93,6 +93,10 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                                 int targetId = p.optionalInt("musicianId", m.getId());
                                 return _ -> List.of(new UnmuteMusician(targetId));
                             })),
+            Map.entry("CHANGE_KEYS",
+                    new ActionSpec(
+                            List.of(new ActionParamSpec("newKey", "C Major", "Name of new key")),
+                            (m, p) -> _ -> List.of(new ChangeKeyAction(m, p.requireString("newKey"))))),
             Map.entry("CONSUME_MESSAGE", new ActionSpec((m, _) -> _ -> List.of(() -> m.getNextMessageReceived(true)))));
 
     private final RuleDefinition definition;
@@ -128,12 +132,10 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
         Map<String, MusicianState> states = new LinkedHashMap<>();
         Set<String> instantiating = new HashSet<>();
 
-        // 1. Instantiate all states (resolving constructor dependencies recursively)
         for (String stateName : definition.states().keySet()) {
             getOrCreateState(stateName, states, instantiating, resolvedProps);
         }
 
-        // 2. Wire mutable post-construction transitions
         definition.states().forEach((stateName, stateDef) -> wireTransitions(states.get(stateName), stateDef, states));
 
         super.initActionsAfterMusicianAssigned();
