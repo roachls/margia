@@ -29,6 +29,8 @@ public class MusicianMusicalOptionsPanel extends VBox {
     @FXML
     private Spinner<Integer> rangeHi;
     @FXML
+    private CheckBox adjustOutOfRangeNotesByOctaves;
+    @FXML
     private Spinner<Integer> channel;
     @FXML
     private ComboBox<String> device;
@@ -53,6 +55,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
         key.setValue(options.getKeyName());
         rangeLow.getValueFactory().setValue(options.getRange().low());
         rangeHi.getValueFactory().setValue(options.getRange().high());
+        adjustOutOfRangeNotesByOctaves.setSelected(options.isAdjustOutOfRangeNotesByOctaves());
         channel.getValueFactory().setValue(options.getChannel() + 1);
         device.setValue(options.getDeviceName());
 
@@ -74,6 +77,9 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 options.setRange(options.getRange().withHigh(newVal));
             }
         });
+
+        adjustOutOfRangeNotesByOctaves.selectedProperty().addListener((_, _, selected) ->
+                options.setAdjustOutOfRangeNotesByOctaves(selected));
 
         channel.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
@@ -108,6 +114,13 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 .allMatch(h -> firstHigh == h);
         if (allHighsSame) {
             options.setRange(options.getRange().withHigh(firstHigh));
+        }
+
+        var firstAdjustOutOfRangeNotesByOctaves = optionsList.get(0).isAdjustOutOfRangeNotesByOctaves();
+        var allAdjustmentsSame = optionsList.stream().map(MusicianOptions::isAdjustOutOfRangeNotesByOctaves)
+                .allMatch(adjust -> adjust == firstAdjustOutOfRangeNotesByOctaves);
+        if (allAdjustmentsSame) {
+            options.setAdjustOutOfRangeNotesByOctaves(firstAdjustOutOfRangeNotesByOctaves);
         }
 
         var firstChannel = optionsList.get(0).getChannel();
@@ -157,6 +170,14 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 options.setRange(options.getRange().withHigh(newVal));
                 others.forEach(o -> o.rangeHi.getValueFactory().setValue(newVal));
             }
+        });
+
+        adjustOutOfRangeNotesByOctaves.setSelected(options.isAdjustOutOfRangeNotesByOctaves());
+        setMismatchHighlight(adjustOutOfRangeNotesByOctaves, !allAdjustmentsSame);
+        adjustOutOfRangeNotesByOctaves.selectedProperty().addListener((_, _, selected) -> {
+            setMismatchHighlight(adjustOutOfRangeNotesByOctaves, false);
+            options.setAdjustOutOfRangeNotesByOctaves(selected);
+            others.forEach(o -> o.adjustOutOfRangeNotesByOctaves.setSelected(selected));
         });
 
         // MIDI Channel Spinner

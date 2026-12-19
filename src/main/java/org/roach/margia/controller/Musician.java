@@ -103,6 +103,24 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     }
 
     /**
+     * Adjusts a note according to this musician's range policy.
+     *
+     * @param note the MIDI note to adjust
+     * @return the adjusted note, or {@link Note#REST} if it is out of range and
+     *         octave adjustment is disabled
+     */
+    public int adjustNoteToRange(int note) {
+        if (note == Note.REST) {
+            return Note.REST;
+        }
+        var range = musicianOptions.getRange();
+        if (!musicianOptions.isAdjustOutOfRangeNotesByOctaves() && !range.contains(note)) {
+            return Note.REST;
+        }
+        return range.adjustToRangeByOctaves(note);
+    }
+
+    /**
      * @param chord the {@link Chord} to play
      */
     public void playChord(Chord chord) {
@@ -114,12 +132,13 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             if (musicianOptions.isMuted()) {
                 logger.atDebug().setMessage("{} is muted").addArgument(id).log();
             } else {
-                var range = musicianOptions.getRange();
-                var adjustedNote = range.adjustToRangeByOctaves(note);
-                logger.atDebug().setMessage("{}: playing note {} on channel {}, duration {}").addArgument(id)
-                        .addArgument(adjustedNote).addArgument(musicianOptions.getChannel())
-                        .addArgument(chord.getLength()).log();
-                adjustedNotes.add(adjustedNote);
+                var adjustedNote = adjustNoteToRange(note);
+                if (adjustedNote != Note.REST) {
+                    logger.atDebug().setMessage("{}: playing note {} on channel {}, duration {}").addArgument(id)
+                            .addArgument(adjustedNote).addArgument(musicianOptions.getChannel())
+                            .addArgument(chord.getLength()).log();
+                    adjustedNotes.add(adjustedNote);
+                }
             }
         }
         controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(),

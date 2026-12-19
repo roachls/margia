@@ -29,6 +29,7 @@ public class MusicianOptions {
     private RuleOptions ruleOptions = new RuleOptions();
     private String keyName = Key.Chromatic.getName();
     private NoteRange range = new NoteRange(48, 92);
+    private boolean adjustOutOfRangeNotesByOctaves = true;
     /**
      * property for storing the peer IDs
      */
@@ -166,11 +167,27 @@ public class MusicianOptions {
             Options.getInstance().setDirty();
     }
 
+    /**
+     * @return whether out-of-range notes are adjusted by octaves to fit the range
+     */
+    public boolean isAdjustOutOfRangeNotesByOctaves() { return adjustOutOfRangeNotesByOctaves; }
+
+    /**
+     * @param adjust whether out-of-range notes should be adjusted by octaves to fit the range
+     */
+    public void setAdjustOutOfRangeNotesByOctaves(boolean adjust) {
+        if (adjustOutOfRangeNotesByOctaves != adjust) {
+            adjustOutOfRangeNotesByOctaves = adjust;
+            Options.getInstance().setDirty();
+        }
+    }
+
     @Override
     public String toString() {
         return "MusicianOptions [id=" + id + ", deviceName=" + deviceName + ", channel=" + channel + ", peerIds="
                 + peerIds + ", muted=" + muted + ", listening=" + listening + ", ruleOptions=" + ruleOptions
-                + ", keyName=" + keyName + ", range=" + range + "]";
+                + ", keyName=" + keyName + ", range=" + range + ", adjustOutOfRangeNotesByOctaves="
+                + adjustOutOfRangeNotesByOctaves + "]";
     }
 
     /**
@@ -189,6 +206,7 @@ public class MusicianOptions {
         copy.ruleOptions = ruleOptions.copy();
         copy.keyName = keyName;
         copy.range = range.copy();
+        copy.adjustOutOfRangeNotesByOctaves = adjustOutOfRangeNotesByOctaves;
         copy.id = newId;
         copy.deviceName = deviceName;
         return copy;
@@ -206,6 +224,7 @@ public class MusicianOptions {
         target.setListening(this.listening);
         target.setMuted(this.muted.get());
         target.setRange(this.range.copy());
+        target.setAdjustOutOfRangeNotesByOctaves(this.adjustOutOfRangeNotesByOctaves);
         target.setDeviceName(this.deviceName);
         this.ruleOptions.copyInto(target.ruleOptions);
         Options.getInstance().setDirty();
@@ -213,7 +232,8 @@ public class MusicianOptions {
 
     @Override
     public int hashCode() {
-        return Objects.hash(deviceName, channel, id, keyName, listening, muted, peerIds, range, ruleOptions);
+        return Objects.hash(deviceName, channel, id, keyName, listening, muted, peerIds, range,
+                adjustOutOfRangeNotesByOctaves, ruleOptions);
     }
 
     @Override
@@ -228,6 +248,7 @@ public class MusicianOptions {
         return Objects.equals(deviceName, other.deviceName) && channel == other.channel && id == other.id
                 && Objects.equals(keyName, other.keyName) && listening == other.listening && muted == other.muted
                 && Objects.equals(peerIds, other.peerIds) && Objects.equals(range, other.range)
+                && adjustOutOfRangeNotesByOctaves == other.adjustOutOfRangeNotesByOctaves
                 && Objects.equals(ruleOptions, other.ruleOptions);
     }
 
