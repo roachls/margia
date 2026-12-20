@@ -140,9 +140,9 @@ public class RandomRule extends AbstractMusicianRule {
             Object val = musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(SILENT_WHEN_HEARING,
                     true);
             if (val instanceof Boolean b) {
-                return b;
+                return !b;
             }
-            return Boolean.parseBoolean(String.valueOf(val));
+            return !Boolean.parseBoolean(String.valueOf(val));
         }
     }
 
