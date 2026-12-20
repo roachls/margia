@@ -81,22 +81,30 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
             Map.entry("RESET_PLAYED_CHORDS", new ActionSpec((m, _) -> _ -> List.of(new ResetPlayedChords(m)))),
             Map.entry("MUTE_MUSICIAN",
                     new ActionSpec(List
-                            .of(new ActionParamSpec("musicianId", "", "Optional target musician ID (blank = self)")),
+                            .of(new ActionParamSpec("passOn", "false", "Set to true to pass on mute message to peers")),
                             (m, p) -> {
-                                int targetId = p.optionalInt("musicianId", m.getId());
-                                return _ -> List.of(new MuteMusician(targetId));
+                                var passOn = p.optionalBoolean("passOn", false);
+                                return _ -> List.of(new MuteMusician(m, passOn));
                             })),
             Map.entry("UNMUTE_MUSICIAN",
-                    new ActionSpec(List
-                            .of(new ActionParamSpec("musicianId", "", "Optional target musician ID (blank = self)")),
+                    new ActionSpec(List.of(
+                            new ActionParamSpec("passOn", "false", "Set to true to pass on unmute message to peers")),
                             (m, p) -> {
-                                int targetId = p.optionalInt("musicianId", m.getId());
-                                return _ -> List.of(new UnmuteMusician(targetId));
+                                var passOn = p.optionalBoolean("passOn", false);
+                                return _ -> List.of(new UnmuteMusician(m, passOn));
                             })),
-            Map.entry("CHANGE_KEYS",
-                    new ActionSpec(
-                            List.of(new ActionParamSpec("newKey", "C Major", "Name of new key")),
-                            (m, p) -> _ -> List.of(new ChangeKeyAction(m, p.requireString("newKey"))))),
+            Map.entry("TOGGLE_MUSICIAN_MUTE", new ActionSpec(List
+                    .of(new ActionParamSpec("passOn", "false", "Set to true to pass on toggle mute message to peers")),
+                    (m, p) -> {
+                        var passOn = p.optionalBoolean("passOn", false);
+                        return _ -> List.of(new ToggleMusicianMute(m, passOn));
+                    })),
+            Map.entry("CHANGE_KEYS", new ActionSpec(
+                    List.of(new ActionParamSpec("newKey", "C Major", "Name of new key"),
+                            new ActionParamSpec("passOn", "false",
+                                    "Set to true to pass on key change message to peers")),
+                    (m, p) -> _ -> List
+                            .of(new ChangeKeyAction(m, p.requireString("newKey"), p.optionalBoolean("passOn", true))))),
             Map.entry("CONSUME_MESSAGE", new ActionSpec((m, _) -> _ -> List.of(() -> m.getNextMessageReceived(true)))));
 
     private final RuleDefinition definition;
@@ -380,9 +388,15 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                     + " in rule '" + getName() + "'");
         }
 
+        @SuppressWarnings("unused") // for later
         int optionalInt(String key, int defaultValue) {
             Object raw = params.get(key);
             return raw != null ? resolveInt(raw, key) : defaultValue;
+        }
+
+        boolean optionalBoolean(String key, boolean defaultValue) {
+            Object raw = params.get(key);
+            return raw != null ? resolveBool(raw, key) : defaultValue;
         }
 
         String requireString(String key) {
@@ -417,6 +431,14 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                 throw new IllegalArgumentException("Expected integer for '" + paramName + "' in " + context
                         + " of rule '" + getName() + "', got: " + resolved, e);
             }
+        }
+
+        boolean resolveBool(Object raw, String paramName) {
+            Object resolved = resolvePlaceholder(raw, paramName);
+            if (resolved instanceof Boolean b) {
+                return b.booleanValue();
+            }
+            return Boolean.parseBoolean(String.valueOf(resolved));
         }
 
         String resolveString(Object raw, String paramName) {

@@ -124,7 +124,8 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      * @param chord the {@link Chord} to play
      */
     public void playChord(Chord chord) {
-        if (chord == null) return;
+        if (chord == null)
+            return;
         var adjustedNotes = new ArrayList<Integer>();
         for (var note : chord.getNotes()) {
             if (note == null || note == Note.REST)
@@ -203,7 +204,18 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      * @param message receive a note and place it on the message queue
      */
     public void receiveMessage(MusicianMessage message) {
-        if (!musicianOptions.isListening() && message instanceof Chord)
+        if (!musicianOptions.isListening())
+            return;
+        if (message instanceof ToggleMuteMessage) {
+            this.musicianOptions.toggleMute();
+        } else if (message instanceof MuteMessage) {
+            this.musicianOptions.setMuted(true);
+        } else if (message instanceof UnmuteMessage) {
+            this.musicianOptions.setMuted(false);
+        } else if (message instanceof ChangeKeyMessage(String keyName)) {
+            this.musicianOptions.setKeyName(keyName);
+        }
+        if (!(message instanceof Chord))
             return;
         var offerSuccess = this.messageQueue.offer(message);
         if (offerSuccess) {
@@ -348,7 +360,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     public void addPropertyChangeListener(PropertyChangeListener listener) {
         propertyChange.addPropertyChangeListener(listener);
     }
-    
+
     @Override
     public void removePropertyChangeListener(PropertyChangeListener listener) {
         propertyChange.removePropertyChangeListener(listener);
@@ -456,7 +468,6 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             });
         }
     }
-
 
     @Override
     public void stateChanged(ChangeEvent e) {

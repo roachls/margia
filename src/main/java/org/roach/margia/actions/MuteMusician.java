@@ -1,17 +1,22 @@
 package org.roach.margia.actions;
 
-import org.roach.margia.storage.Options;
+import org.roach.margia.controller.Musician;
+import org.roach.margia.model.MuteMessage;
 
 /**
- * @param musicianId ID of the musician to mute
+ * @param musician the musician to mute
+ * @param passOn   If true, pass on the message to other peers to mute
+ *                 themselves
  */
-public record MuteMusician(int musicianId) implements MusicalAction {
+public record MuteMusician(Musician musician, boolean passOn) implements MusicalAction {
 
     @Override
     public void perform() {
-        var musician = Options.getInstance().getMusicians().get(musicianId);
-        if (musician != null)
-            musician.setMuted(true);
+        if (musician != null) {
+            musician.getOptions().setMuted(true);
+            if (passOn)
+                musician.sendMessageToPeers(new MuteMessage());
+        }
     }
 
 }
