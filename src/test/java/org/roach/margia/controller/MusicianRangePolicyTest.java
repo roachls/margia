@@ -49,9 +49,11 @@ class MusicianRangePolicyTest {
 		var musician = Musician.newInstance();
 		musician.getOptions().setRange(new NoteRange(60, 71));
 
+		musician.calculateAction(1);
 		new PlayChordDownOctave(musician, new Chord(Set.of(0), 1, 64)).perform();
 		assertEquals(Set.of(60), musician.getMyLastChord().getNotes());
 
+		musician.calculateAction(2);
 		new PlayNoteUpOctave(musician, new Chord(Set.of(127), 1, 64)).perform();
 		assertEquals(Set.of(67), musician.getMyLastChord().getNotes());
 	}

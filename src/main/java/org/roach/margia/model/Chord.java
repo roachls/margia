@@ -91,7 +91,7 @@ public record Chord(Set<Integer> notes, int length, int velocity) implements Mus
     @Override
     public String toString() {
         var sb = new StringBuffer().append("{");
-        var notesStr = notes.stream().map(Object::toString).collect(Collectors.joining(";", "(", ")"));
+        var notesStr = notes.stream().map(Note::getNoteName).collect(Collectors.joining(";", "(", ")"));
         sb.append(notesStr);
         sb.append('/').append(velocity).append('/').append(length).append('}');
         return sb.toString();
