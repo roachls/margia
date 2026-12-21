@@ -6,6 +6,10 @@ Intelligent agents with limited intelligence that play music through MIDI and sh
 
 [![MARGIA Drums Demo](https://img.youtube.com/vi/56HKEjrpDCI/0.jpg)](https://www.youtube.com/watch?v=56HKEjrpDCI "MARGIA Drums Demo")
 
+## Tutorials
+
+[![MARGIA Introduction and Tutorial](https://img.youtube.com/vi/Jy6h42OUiec/0.jpg)](https://youtu.be/Jy6h42OUiec "MARGIA Introduction and Tutorial")
+
 ## About MARGIA
 
 MARGIA takes the ideas of swarming algorithms such as Conway's Game of Life and others, and applies them to music. A run of MARGIA consists of any number of agents or "musicians". Each Musician may be connected to other Musicians around them. An arrow between two Musicians indicates that one can "hear" the other.
@@ -201,7 +205,7 @@ If using Windows internal MIDI, stop. To use with the Reason DAW, continue:
   the Musician is the note being played by the Musician (0-127), normalized to the range that the Musician can play. The
   saturation of the Musician's color is controlled by the velocity of the note being played (0-127). The brightness
   will start at 1.0f and decrease to 0.0f over the course of the note's duration.
-- Musicians that are "muted" (i.e., they can only be heard by connected Musicians, not by us) will be "grayed out"
+- Musicians that are "muted" (i.e., they can only be heard by connected Musicians, not by us) will be semi-transparent
 - Lines will glow in the color of the note emitted by the Musician.
 - Each Musician will emit "ripples" when it triggers a MIDI note (if animateBackground is enabled)
 - Open **Edit -> Rule Editor...** (or click **Rules...** on the toolbar) to visually design, graph, import/export, and live-reload custom YAML Musician rules.
