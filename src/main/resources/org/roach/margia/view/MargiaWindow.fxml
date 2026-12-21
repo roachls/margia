@@ -26,6 +26,8 @@
 				<menus>
 					<Menu text="_File" mnemonicParsing="true">
 						<items>
+							<MenuItem text="_New" mnemonicParsing="true"
+								onAction="#onNewClicked" fx:id="newMenuItem" />
 							<MenuItem text="_Open" mnemonicParsing="true"
 								onAction="#onOpenClicked" fx:id="openMenuItem" />
 							<Menu text="Open recent file" fx:id="openRecents" />

@@ -1986,6 +1986,7 @@ public class AgentPanel extends Pane {
             nodeLayer.getChildren().remove(mc);
         });
         this.musicianComponents.clear();
+        selectedMusicians.clear();
         synchronized (edges) {
             this.edges.forEach(e -> edgeLayer.getChildren().remove(e.group));
             this.edges.clear();

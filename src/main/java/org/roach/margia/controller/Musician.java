@@ -439,7 +439,9 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             currentTick = 0;
             chordsIvePlayed = 0;
             musicianOptions.setListening(true);
-            rule.reset();
+            if (rule != null) {
+                rule.reset();
+            }
         }
     }
 
