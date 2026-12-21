@@ -81,6 +81,11 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
         externalTiming.addListener((_, _, _) -> startBtn.setGraphic(timing.isRunning() ? pauseIcon : startIcon));
     }
 
+    void stopTiming() {
+        timing.stop();
+        startBtn.setGraphic(startIcon);
+    }
+
     @FXML
     void toggleStartStop() {
         if (timing.isRunning()) {

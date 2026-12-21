@@ -65,6 +65,20 @@ public class Options {
     }
 
     /**
+     * Reset stored options and musicians to a clean default configuration.
+     */
+    public void resetToDefaults() {
+        storedOptions.copyFrom(new StoredOptions());
+        syncCustomKeysToRegistry();
+        restoreMusicians();
+        MusicianOptions.ID_GENERATOR.set(0);
+        filename = null;
+        dirty.set(false);
+        MidiController.getInstance().scanForMidiOutputDevices();
+        MidiController.getInstance().scanForMidiInputDevices();
+    }
+
+    /**
      * Read options from input stream
      * 
      * @param is input stream to read from

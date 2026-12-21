@@ -71,11 +71,9 @@ class DataDrivenMusicianRuleTest {
 
         // 2. NOTE_BASED + random/procedural chord actions
         states.put("noteRouter", new StateDef.NoteBased(
-                List.of(new ActionDef("PLAY_PSEUDO_RANDOM_CHORD", Map.of("spread", 20, "num", 10, "numNotes", 3)),
+                List.of(new ActionDef("PLAY_RANDOM_CHORD", Map.of("numNotes", 3)),
                         new ActionDef("PLAY_PSEUDO_RANDOM_CHORD_FLAVOR",
-                                Map.of("spread", 20, "num", 10, "flavor", "MAJOR")),
-                        new ActionDef("PLAY_RANDOM_CHORD",
-                                Map.of("dice", "1d20", "num", 10, "maxNotesDiceDescription", "1d4"))),
+                                Map.of("spread", 20, "num", 10, "flavor", "MAJOR"))),
                 List.of(new NoteTransition(Set.of(0, 4, 7), "terminalState")), 300.0, 200.0));
 
         // 3. CONDITIONAL + repetition/utility actions
