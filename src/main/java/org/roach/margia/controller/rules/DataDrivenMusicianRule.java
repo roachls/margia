@@ -48,10 +48,10 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                         return c -> List.of(new PlayChordDownVelocity(m, c, diff));
                     })),
             Map.entry("PLAY_NOTE_UP_OCTAVE", new ActionSpec((m, _) -> c -> List.of(new PlayNoteUpOctave(m, c)))),
-            Map.entry("PLAY_PSEUDO_RANDOM_CHORD", new ActionSpec(
+            Map.entry("PLAY_RANDOM_CHORD", new ActionSpec(
                     List.of(new ActionParamSpec("numNotes", "3", "Number of notes in chord")), (m, p) -> {
                         int numNotes = p.requireInt("numNotes");
-                        return _ -> List.of(new PlayPseudoRandomChord(m, numNotes));
+                        return _ -> List.of(new PlayRandomChord(m, numNotes));
                     })),
             Map.entry("PLAY_PSEUDO_RANDOM_CHORD_FLAVOR",
                     new ActionSpec(
@@ -63,17 +63,6 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
                                 int num = p.requireInt("num");
                                 ChordFlavor flavor = p.requireEnum("flavor", ChordFlavor.class);
                                 return _ -> List.of(new PlayPseudoRandomChordFlavor(m, spread, num, flavor));
-                            })),
-            Map.entry("PLAY_RANDOM_CHORD",
-                    new ActionSpec(
-                            List.of(new ActionParamSpec("dice", "1d20", "Dice expression for pitch (e.g. 1d20)"),
-                                    new ActionParamSpec("num", "10", "Base offset"), new ActionParamSpec(
-                                            "maxNotesDiceDescription", "1d4", "Dice expression for note count")),
-                            (m, p) -> {
-                                String dice = p.requireString("dice");
-                                int num = p.requireInt("num");
-                                String maxNotesDice = p.requireString("maxNotesDiceDescription");
-                                return _ -> List.of(new PlayRandomChord(m, dice, num, maxNotesDice));
                             })),
             Map.entry("REPEAT_LAST_CHORD", new ActionSpec((m, _) -> _ -> List.of(new RepeatLastChord(m)))),
             Map.entry("SET_LAST_CHORD", new ActionSpec((m, _) -> c -> List.of(new SetLastChord(m, c)))),

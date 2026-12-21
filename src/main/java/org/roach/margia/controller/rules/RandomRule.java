@@ -104,7 +104,7 @@ public class RandomRule extends AbstractMusicianRule {
                 notesPlayed++;
                 logger.atDebug().log("{}: heard silence, playing note {}/{}", musician.getId(), notesPlayed,
                         getMaxChordStringLength());
-                return List.of(new PlayPseudoRandomChord(musician, getChordSize()));
+                return List.of(new PlayRandomChord(musician, getChordSize()));
             });
         }
 
