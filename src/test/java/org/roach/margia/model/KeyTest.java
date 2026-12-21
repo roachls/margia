@@ -118,7 +118,6 @@ class KeyTest {
             assertTrue(cMajTriad.notes().contains(note));
             var noteUp = cMajTriad.up(note, 4);
             assertTrue(cMajTriad.notes().contains(noteUp));
-            System.out.println("%d/%d".formatted(note, noteUp));
         }
     }
 }
