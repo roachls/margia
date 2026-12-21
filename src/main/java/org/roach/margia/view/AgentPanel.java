@@ -1986,6 +1986,7 @@ public class AgentPanel extends Pane {
             nodeLayer.getChildren().remove(mc);
         });
         this.musicianComponents.clear();
+        selectedMusicians.clear();
         synchronized (edges) {
             this.edges.forEach(e -> edgeLayer.getChildren().remove(e.group));
             this.edges.clear();
@@ -1995,20 +1996,35 @@ public class AgentPanel extends Pane {
         drawOverlayHUD();
     }
 
-    void addCircle(int numToAdd) {
-        if (numToAdd < 3)
-            return;
-        var list = IntStream.range(0, numToAdd).mapToObj(_ -> Musician.newInstance()).toList();
-        for (Musician m : list) {
-            m.getOptions().setMuted(true);
+    class AddCircleCommand implements Command {
+        private final int numToAdd;
+
+        AddCircleCommand(int numToAdd) {
+            this.numToAdd = numToAdd;
         }
-        list.forEach(m -> MusicianList.getInstance().addMusician(m));
-        for (int i = 0; i < list.size() - 1; i++) {
-            list.get(i).addPeer(list.get(i + 1));
+
+        @Override
+        public void execute(boolean undo) {
+            if (numToAdd < 3)
+                return;
+            var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
+                    .map(mc -> mc.getMusician().getId()).toList();
+            var list = IntStream.range(0, numToAdd).mapToObj(_ -> Musician.newInstance()).toList();
+            for (Musician m : list) {
+                m.getOptions().setMuted(true);
+            }
+            list.forEach(MusicianList.getInstance()::addMusician);
+            for (int i = 0; i < list.size() - 1; i++) {
+                list.get(i).addPeer(list.get(i + 1));
+            }
+            list.get(list.size() - 1).addPeer(list.get(0));
+            var components = list.stream().map(AgentPanel.this::addMusicianComponent).toList();
+            createEdges(components);
+            if (!undo) {
+                CommandCaretaker.pushStack(new Memento(this,
+                        List.of(_ -> delete(components), new RestoreSelectedCommand(priorSelectionIds))));
+            }
         }
-        list.get(list.size() - 1).addPeer(list.get(0));
-        var components = list.stream().map(this::addMusicianComponent).toList();
-        createEdges(components);
     }
 
     private void createEdges(List<MusicianComponent> components) {

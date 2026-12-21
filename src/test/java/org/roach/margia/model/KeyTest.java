@@ -100,11 +100,24 @@ class KeyTest {
         };
         assertEquals("MAJOR_INTERVALS", myOtherKey.getName());
     }
-    
+
     @Test
     void testFromOptions() {
         assertEquals(Key.AMajor, Key.fromOptions("A Major"));
         assertNull(Key.fromOptions(null));
         assertNull(Key.fromOptions("stuff"));
+    }
+
+    @Test
+    void testCmajTriad() {
+        Key cMajTriad = Key.generateKey("C Maj Triad", null, List.of(4, 3, 5), 0);
+        assertEquals(List.of(0, 4, 7, 12, 16, 19, 24, 28, 31, 36, 40, 43, 48, 52, 55, 60, 64, 67, 72, 76, 79, 84, 88,
+                91, 96, 100, 103, 108, 112, 115, 120, 124, 127), cMajTriad.notes());
+        for (int i = 0; i < 100; i++) {
+            var note = cMajTriad.randomNote();
+            assertTrue(cMajTriad.notes().contains(note));
+            var noteUp = cMajTriad.up(note, 4);
+            assertTrue(cMajTriad.notes().contains(noteUp));
+        }
     }
 }

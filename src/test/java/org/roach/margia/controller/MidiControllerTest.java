@@ -1,8 +1,12 @@
 package org.roach.margia.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.roach.margia.model.Chord;
@@ -13,6 +17,12 @@ import org.slf4j.LoggerFactory;
 
 class MidiControllerTest {
     Logger logger = LoggerFactory.getLogger(getClass());
+
+    @ParameterizedTest
+    @CsvSource({ "2,60,488", "8,60,1988", "2,120,244" })
+    void noteOffIsFivePercentOfOneTickBeforeChordEnd(int chordLength, int tempo, int expectedDelayMillis) {
+        assertEquals(expectedDelayMillis, MidiController.getNoteOffDelayMillis(chordLength, tempo));
+    }
 
     @Test
     @EnabledOnOs(OS.WINDOWS)

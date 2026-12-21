@@ -210,6 +210,7 @@ public class Transport {
         int oldBeat = this.beatNum;
         int oldPulse = this.currentClockPulse;
         long oldTick = this.tick;
+        tickActions.clear();
 
         this.measureNum = 1;
         this.beatNum = 1;

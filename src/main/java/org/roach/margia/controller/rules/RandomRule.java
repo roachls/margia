@@ -22,6 +22,7 @@ public class RandomRule extends AbstractMusicianRule {
 
     private int notesPlayed = 0;
     private int restsTaken = 0;
+    private boolean hasStartedPlaying;
     private MusicianState playingState;
     private MusicianState restingState;
 
@@ -33,6 +34,7 @@ public class RandomRule extends AbstractMusicianRule {
         this.startingState = this.state = playingState;
         notesPlayed = 0;
         restsTaken = 0;
+        hasStartedPlaying = false;
     }
 
     @Override
@@ -40,6 +42,7 @@ public class RandomRule extends AbstractMusicianRule {
         super.reset();
         notesPlayed = 0;
         restsTaken = 0;
+        hasStartedPlaying = false;
         if (musician != null) {
             musician.resetChordsIvePlayed();
         }
@@ -47,7 +50,7 @@ public class RandomRule extends AbstractMusicianRule {
 
     private int getRestsBetweenChordStrings() {
         return ((Number) musician.getOptions().getRuleOptions()
-                .getRuleSpecificOptionOrDefault(RESTS_BETWEEN_CHORD_STRINGS, 1)).intValue();
+                .getRuleSpecificOptionOrDefault(RESTS_BETWEEN_CHORD_STRINGS, 0)).intValue();
     }
 
     private static boolean isSilence(MusicianMessage msg) {
@@ -92,16 +95,16 @@ public class RandomRule extends AbstractMusicianRule {
                     logger.atDebug().log("{}: heard other musician(s), staying silent", musician.getId());
                     return Collections.emptyList();
                 }
-                // Break symmetry when starting a new string so two RandomRule musicians don't
-                // lock in step
-                if (notesPlayed == 0 && !ThreadLocalRandom.current().nextBoolean()) {
+                // Break symmetry on initial startup without adding unconfigured rests between strings.
+                if (!hasStartedPlaying && !ThreadLocalRandom.current().nextBoolean()) {
                     logger.atDebug().log("{}: backing off randomly before starting chord string", musician.getId());
                     return Collections.emptyList();
                 }
+                hasStartedPlaying = true;
                 notesPlayed++;
                 logger.atDebug().log("{}: heard silence, playing note {}/{}", musician.getId(), notesPlayed,
                         getMaxChordStringLength());
-                return List.of(new PlayPseudoRandomChord(musician, getChordSize()));
+                return List.of(new PlayRandomChord(musician, getChordSize()));
             });
         }
 
@@ -140,9 +143,9 @@ public class RandomRule extends AbstractMusicianRule {
             Object val = musician.getOptions().getRuleOptions().getRuleSpecificOptionOrDefault(SILENT_WHEN_HEARING,
                     true);
             if (val instanceof Boolean b) {
-                return b;
+                return !b;
             }
-            return Boolean.parseBoolean(String.valueOf(val));
+            return !Boolean.parseBoolean(String.valueOf(val));
         }
     }
 

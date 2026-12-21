@@ -1,12 +1,10 @@
 package org.roach.margia.actions;
 
 import java.util.Set;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
+import java.util.TreeSet;
 
 import org.roach.margia.controller.Musician;
 import org.roach.margia.model.Chord;
-import org.roach.margia.util.DieRoller;
 
 /**
  * Tell the given {@link Musician} to roll the given dice, and if the resulting
@@ -15,29 +13,23 @@ import org.roach.margia.util.DieRoller;
  * the result of the die roll is greater then <code>num</code>, nothing will
  * happen.
  * 
- * @param musician                The musician
- * @param dice                    dice description. See
- *                                {@link DieRoller#rollDice(String)} for more
- *                                information.
- * @param num                     number below which a random note will be
- *                                played.
- * @param maxNotesDiceDescription dice description of maximum number of notes in
- *                                chord
+ * @param musician The musician
+ * @param numNotes number of notes in chord
  */
-public record PlayRandomChord(Musician musician, String dice, int num, String maxNotesDiceDescription)
-        implements MusicalAction {
+public record PlayRandomChord(Musician musician, int numNotes) implements MusicalAction {
 
     @Override
     public void perform() {
-        var rand = DieRoller.rollDice(dice);
-        if (rand <= num) {
-            var randomNumberOfNotes = DieRoller.rollDice(maxNotesDiceDescription);
-            Set<Integer> randomNotes = IntStream.range(0, randomNumberOfNotes).map(_ -> musician.getKey().randomNote())
-                    .mapToObj(Integer::valueOf).sorted().distinct().collect(Collectors.toSet());
-            var chord = new Chord(randomNotes, 1, Musician.START_VELOCITY);
-            musician.getLogger().atDebug().log("{}: playing {}", musician.getId(), chord);
-            musician.playChord(chord);
+        Set<Integer> randomNotes = new TreeSet<>();
+        int attempts = 0;
+        int maxAttempts = numNotes * 20;
+        while (randomNotes.size() < numNotes && attempts < maxAttempts) {
+            randomNotes.add(musician.getKey().randomNote());
+            attempts++;
         }
+        var chord = new Chord(randomNotes, 1, Musician.START_VELOCITY);
+        musician.getLogger().atDebug().log("{}: playing {} (requested size={})", musician.getId(), chord, numNotes);
+        musician.playChord(chord);
     }
 
 }

@@ -53,6 +53,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     private Chord myLastChord;
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private long currentTick;
+    private long nextPlayableTick;
     private final PropertyChangeSupport propertyChange;
     private MusicianOptions musicianOptions;
 
@@ -120,29 +121,32 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         return range.adjustToRangeByOctaves(note);
     }
 
+    private Chord adjustChordToRange(Chord chord) {
+        List<Integer> adjustedNotes = chord.getNotes().stream().map(this::adjustNoteToRange).toList();
+        return chord.withNotes(adjustedNotes);
+    }
+
     /**
      * @param chord the {@link Chord} to play
      */
     public void playChord(Chord chord) {
-        if (chord == null) return;
-        var adjustedNotes = new ArrayList<Integer>();
-        for (var note : chord.getNotes()) {
-            if (note == null || note == Note.REST)
-                continue;
-            if (musicianOptions.isMuted()) {
-                logger.atDebug().setMessage("{} is muted").addArgument(id).log();
-            } else {
-                var adjustedNote = adjustNoteToRange(note);
-                if (adjustedNote != Note.REST) {
-                    logger.atDebug().setMessage("{}: playing note {} on channel {}, duration {}").addArgument(id)
-                            .addArgument(adjustedNote).addArgument(musicianOptions.getChannel())
-                            .addArgument(chord.getLength()).log();
-                    adjustedNotes.add(adjustedNote);
-                }
-            }
+        if (chord == null || chord.equals(Chord.REST))
+            return;
+        if (currentTick < nextPlayableTick) {
+            logger.atDebug().setMessage("{}: skipping chord on tick {}; next chord allowed on tick {}")
+                    .addArgument(id).addArgument(currentTick).addArgument(nextPlayableTick).log();
+            return;
         }
-        controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(),
-                chord.withNotes(adjustedNotes), musicianOptions.getInstrumentProgram());
+        if (musicianOptions.isMuted()) {
+            logger.atDebug().setMessage("{} is muted").addArgument(id).log();
+        } else {
+            var adjustedChord = adjustChordToRange(chord);
+            logger.atDebug().setMessage("{}: playing chord {} on channel {}").addArgument(id).addArgument(chord)
+                    .addArgument(musicianOptions.getChannel()).log();
+            controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(), adjustedChord,
+                    musicianOptions.getInstrumentProgram());
+        }
+        nextPlayableTick = currentTick + chord.getLength();
         propertyChange.firePropertyChange(LAST_CHORD_PROPERTY, myLastChord, chord);
         myLastChord = chord;
         chordsIvePlayed++;
@@ -203,7 +207,18 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      * @param message receive a note and place it on the message queue
      */
     public void receiveMessage(MusicianMessage message) {
-        if (!musicianOptions.isListening() && message instanceof Chord)
+        if (!musicianOptions.isListening())
+            return;
+        if (message instanceof ToggleMuteMessage) {
+            this.musicianOptions.toggleMute();
+        } else if (message instanceof MuteMessage) {
+            this.musicianOptions.setMuted(true);
+        } else if (message instanceof UnmuteMessage) {
+            this.musicianOptions.setMuted(false);
+        } else if (message instanceof ChangeKeyMessage(String keyName)) {
+            this.musicianOptions.setKeyName(keyName);
+        }
+        if (!(message instanceof Chord))
             return;
         var offerSuccess = this.messageQueue.offer(message);
         if (offerSuccess) {
@@ -348,7 +363,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     public void addPropertyChangeListener(PropertyChangeListener listener) {
         propertyChange.addPropertyChangeListener(listener);
     }
-    
+
     @Override
     public void removePropertyChangeListener(PropertyChangeListener listener) {
         propertyChange.removePropertyChangeListener(listener);
@@ -420,10 +435,13 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         if (Transport.RESET_PROPERTY.equals(evt.getPropertyName())) {
             messageQueue.clear();
             myLastChord = null;
+            nextPlayableTick = Math.max(0, nextPlayableTick - currentTick);
             currentTick = 0;
             chordsIvePlayed = 0;
             musicianOptions.setListening(true);
-            rule.reset();
+            if (rule != null) {
+                rule.reset();
+            }
         }
     }
 
@@ -456,7 +474,6 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             });
         }
     }
-
 
     @Override
     public void stateChanged(ChangeEvent e) {

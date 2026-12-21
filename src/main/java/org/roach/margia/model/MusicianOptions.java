@@ -174,7 +174,8 @@ public class MusicianOptions {
     public boolean isAdjustOutOfRangeNotesByOctaves() { return adjustOutOfRangeNotesByOctaves; }
 
     /**
-     * @param adjust whether out-of-range notes should be adjusted by octaves to fit the range
+     * @param adjust whether out-of-range notes should be adjusted by octaves to fit
+     *               the range
      */
     public void setAdjustOutOfRangeNotesByOctaves(boolean adjust) {
         if (adjustOutOfRangeNotesByOctaves != adjust) {
@@ -184,12 +185,14 @@ public class MusicianOptions {
     }
 
     /**
-     * @return the General MIDI program number, or {@code -1} to use the device's default
+     * @return the General MIDI program number, or {@code -1} to use the device's
+     *         default
      */
     public int getInstrumentProgram() { return instrumentProgram; }
 
     /**
-     * @param instrumentProgram General MIDI program number (0-127), or {@code -1} for the device default
+     * @param instrumentProgram General MIDI program number (0-127), or {@code -1}
+     *                          for the device default
      */
     public void setInstrumentProgram(int instrumentProgram) {
         if (instrumentProgram < -1 || instrumentProgram > 127) {
@@ -271,6 +274,13 @@ public class MusicianOptions {
                 && Objects.equals(peerIds, other.peerIds) && Objects.equals(range, other.range)
                 && adjustOutOfRangeNotesByOctaves == other.adjustOutOfRangeNotesByOctaves
                 && instrumentProgram == other.instrumentProgram && Objects.equals(ruleOptions, other.ruleOptions);
+    }
+
+    /**
+     * Toggle whether the musician is muted
+     */
+    public void toggleMute() {
+        setMuted(!isMuted());
     }
 
 }

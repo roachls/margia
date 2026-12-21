@@ -6,7 +6,7 @@
 	</Appenders>
 	<Loggers>
 		<Logger name="org.roach.margia.controller.Musician"
-			level="info" additivity="false">
+			level="debug" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.rules.StateBasedRule"

@@ -6,6 +6,10 @@ Intelligent agents with limited intelligence that play music through MIDI and sh
 
 [![MARGIA Drums Demo](https://img.youtube.com/vi/56HKEjrpDCI/0.jpg)](https://www.youtube.com/watch?v=56HKEjrpDCI "MARGIA Drums Demo")
 
+## Tutorials
+
+[![MARGIA Introduction and Tutorial](https://img.youtube.com/vi/Jy6h42OUiec/0.jpg)](https://youtu.be/Jy6h42OUiec "MARGIA Introduction and Tutorial")
+
 ## About MARGIA
 
 MARGIA takes the ideas of swarming algorithms such as Conway's Game of Life and others, and applies them to music. A run of MARGIA consists of any number of agents or "musicians". Each Musician may be connected to other Musicians around them. An arrow between two Musicians indicates that one can "hear" the other.
@@ -26,7 +30,7 @@ See the [Rule Editor & YAML Rules Guide](docs/RULE_EDITOR.md) for full details o
 
 ### The Musician time cycle
 
-When we talk about a Musician "hearing" other Musicians, what that means at a code level is that Musicians send messages to each other. The core message type is the MusicianMessage interface, which technically could be any type of message; however, currently the only implementation of MusicianMessage is Chord. A Chord consists of 0 or more note numbers (a Chord with 0 notes is a rest), a velocity, and a length. The note numbers are MIDI notes from 0-127, where 0 is a C in the -2 octave, and 127 is a G8. Velocity is also from 0-127 and represents how "hard" the note is played; for many instruments this roughly translates to volume, although technically these are different concepts. The length is a positive integer that is how many ticks the note should last.
+When we talk about a Musician "hearing" other Musicians, what that means at a code level is that Musicians send messages to each other. The core message type is the MusicianMessage interface, which technically could be any type of message; however, currently the only implementation of MusicianMessage is Chord. A Chord consists of 0 or more note numbers (a Chord with 0 notes is a rest), a velocity, and a length. The note numbers are MIDI notes from 0-127, where 0 is a C in the -2 octave, and 127 is a G8. Velocity is also from 0-127 and represents how "hard" the note is played; for many instruments this roughly translates to volume, although technically these are different concepts. The length is a positive integer that is how many ticks the note should last. A Musician cannot start another chord until that duration has elapsed; chord attempts during that time are ignored.
 
 Each Musician has a Queue of Messages received. When Musician A sends a message to Musician B, Musician B puts it in the queue at the top.
 
@@ -201,7 +205,7 @@ If using Windows internal MIDI, stop. To use with the Reason DAW, continue:
   the Musician is the note being played by the Musician (0-127), normalized to the range that the Musician can play. The
   saturation of the Musician's color is controlled by the velocity of the note being played (0-127). The brightness
   will start at 1.0f and decrease to 0.0f over the course of the note's duration.
-- Musicians that are "muted" (i.e., they can only be heard by connected Musicians, not by us) will be "grayed out"
+- Musicians that are "muted" (i.e., they can only be heard by connected Musicians, not by us) will be semi-transparent
 - Lines will glow in the color of the note emitted by the Musician.
 - Each Musician will emit "ripples" when it triggers a MIDI note (if animateBackground is enabled)
 - Open **Edit -> Rule Editor...** (or click **Rules...** on the toolbar) to visually design, graph, import/export, and live-reload custom YAML Musician rules.

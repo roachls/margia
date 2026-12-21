@@ -80,6 +80,11 @@ jobs:
       - name: Package native installer
         shell: bash
         run: |
+          WINDOWS_SHORTCUT_OPTIONS=()
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            WINDOWS_SHORTCUT_OPTIONS+=(--win-shortcut --win-menu --win-shortcut-prompt)
+          fi
+
           jpackage \
             --input target/libs \
             --name "MARGIA" \
@@ -89,7 +94,8 @@ jobs:
             --icon ${{ matrix.icon }} \
             --app-version ${GITHUB_REF_NAME#v} \
             --dest target/dist \
-            --file-associations file-assoc.properties
+            --file-associations file-assoc.properties \
+            "${WINDOWS_SHORTCUT_OPTIONS[@]}"
 
       - name: Rename macOS DMG with architecture
         if: runner.os == 'macOS'

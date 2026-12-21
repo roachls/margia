@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 public class MidiController implements ChangeListener {
 
     private static final int ALL_NOTES_OFF = 123;
+    private static final double NOTE_OFF_LEAD_TICK_FRACTION = 0.05;
     private static final Logger LOGGER = LoggerFactory.getLogger(MidiController.class);
     /*
      * All of the following MIDI devices will cause errors if you try to even open
@@ -395,19 +396,25 @@ public class MidiController implements ChangeListener {
                     int currentTempo = Options.getInstance().getMusicOptions().getTempo();
                     for (var queuedChord : snapshot) {
                         var chord = queuedChord.chord();
-                        var noteLengthInMillis = (int) (Length.getMillisForTempo(chord.getLength(), currentTempo)
-                                .getValue().doubleValue() * 0.95);
+                        var noteOffDelayMillis = getNoteOffDelayMillis(chord.getLength(), currentTempo);
                         scheduledExecutor.schedule(() -> {
                             Receiver receiver = outputReceivers.get(busName);
                             for (var noteInfo : chord.getNotes()) {
                                 play(receiver, channel, noteInfo, NOTE_OFF, 0);
                             }
-                        }, noteLengthInMillis, TimeUnit.MILLISECONDS);
+                        }, noteOffDelayMillis, TimeUnit.MILLISECONDS);
                     }
                 }
             }
         }
         chordsToPlayNextPerDevice.clear();
+    }
+
+    static int getNoteOffDelayMillis(int chordLength, int tempo) {
+        var noteDurationMillis = Length.getMillisForTempo(chordLength, tempo).getValue().intValue();
+        var leadMillis = (int) (Length.getMillisForTempo(1, tempo).getValue().doubleValue()
+                * NOTE_OFF_LEAD_TICK_FRACTION);
+        return noteDurationMillis - leadMillis;
     }
 
     /**

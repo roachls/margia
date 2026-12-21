@@ -155,7 +155,9 @@ class OptionsWindow extends BorderPane {
     }
 
     void syncExistingMusicians() {
-        for (var musician : MusicianList.getInstance().getMusicians().values()) {
+        var musicians = MusicianList.getInstance().getMusicians();
+        musicianPanels.keySet().retainAll(musicians.keySet());
+        for (var musician : musicians.values()) {
             var id = musician.getId();
             if (musicianPanels.containsKey(id)) {
                 continue;

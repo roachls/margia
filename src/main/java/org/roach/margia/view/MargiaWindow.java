@@ -57,6 +57,8 @@ public class MargiaWindow extends Stage {
     private static final String KEYBOARD_SHORTCUTS = """
             <html>
             <table>
+            <tr><td>Ctrl+N</td><td>create a new file</td></tr>
+            <tr><td>Ctrl+O</td><td>open a file</td></tr>
             <tr><td>Ctrl+C</td><td>copy selected musician</td></tr>
             <tr><td>Ctrl+Shift+C</td><td>copy settings of one musician</td></tr>
             <tr><td>Ctrl+V</td><td>paste copied musicians</td></tr>
@@ -91,6 +93,8 @@ public class MargiaWindow extends Stage {
     @FXML
     private Menu helpMenu;
 
+    @FXML
+    private MenuItem newMenuItem;
     @FXML
     private MenuItem openMenuItem;
     @FXML
@@ -307,6 +311,7 @@ public class MargiaWindow extends Stage {
         aboutMenuItem.setGraphic(getToolbarIcon(ABOUT));
         keyboardShortcutMenuItem.setGraphic(getToolbarIcon(KEYBOARD));
         // Menu item accelerators
+        newMenuItem.setAccelerator(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN));
         saveAsMenuItem.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         copyMenuItem.setAccelerator(new KeyCodeCombination(KeyCode.C, KeyCombination.SHORTCUT_DOWN));
         pasteMenuItem.setAccelerator(new KeyCodeCombination(KeyCode.V, KeyCombination.SHORTCUT_DOWN));
@@ -393,6 +398,26 @@ public class MargiaWindow extends Stage {
     }
 
     // --- FXML Action Handlers ---
+    @FXML
+    private void onNewClicked() {
+        if (!confirmSaveChanges("creating a new file")) {
+            return;
+        }
+        transportPanel.stopTiming();
+        Options.getInstance().resetToDefaults();
+        Transport.instance().reset();
+        Transport.instance().initFromOptions();
+        Key.initFromOptions();
+        DieRoller.initFromOptions();
+        CommandCaretaker.clear();
+        agentPanel.reset();
+        agentPanel.init();
+        agentPanel.initMusicians();
+        optionsWindow.updateOptions();
+        optionsWindow.syncExistingMusicians();
+        updateTitle();
+    }
+
     @FXML
     private void onOpenClicked() {
         openSettingsFromFileUserPrompt();
@@ -592,7 +617,7 @@ public class MargiaWindow extends Stage {
         grid.add(spinner, 1, 0);
 
         if (showCustomInputDialog("Add Musician Circle", grid)) {
-            agentPanel.addCircle(spinner.getValue());
+            agentPanel.new AddCircleCommand(spinner.getValue()).execute();
         }
     }
 
@@ -756,24 +781,35 @@ public class MargiaWindow extends Stage {
         }
     }
 
+    private boolean confirmSaveChanges(String action) {
+        if (!Options.getInstance().isDirty()) {
+            return true;
+        }
+        var alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.initOwner(this);
+        alert.setTitle("Save before continuing?");
+        alert.setHeaderText(null);
+        var filename = Options.getInstance().getFilename();
+        alert.setContentText(filename == null ? "Save your changes before " + action + "?"
+                : "Save " + filename + " before " + action + "?");
+        var saveBtn = new ButtonType("Save", ButtonBar.ButtonData.YES);
+        var dontSaveBtn = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
+        var cancelBtn = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
+        alert.getButtonTypes().setAll(saveBtn, dontSaveBtn, cancelBtn);
+        var result = alert.showAndWait();
+        if (result.isEmpty() || result.get() == cancelBtn) {
+            return false;
+        }
+        if (result.get() == saveBtn) {
+            saveSettingsToFile();
+            return !Options.getInstance().isDirty();
+        }
+        return true;
+    }
+
     private void handleExitRequest() {
-        if (Options.getInstance().isDirty()) {
-            var alert = new Alert(Alert.AlertType.CONFIRMATION);
-            alert.initOwner(this);
-            alert.setTitle("Save before exiting?");
-            alert.setHeaderText(null);
-            alert.setContentText("Save " + Options.getInstance().getFilename() + " before exiting?");
-            var saveBtn = new ButtonType("Save", ButtonBar.ButtonData.YES);
-            var dontSaveBtn = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
-            var cancelBtn = new ButtonType("Cancel", ButtonBar.ButtonData.CANCEL_CLOSE);
-            alert.getButtonTypes().setAll(saveBtn, dontSaveBtn, cancelBtn);
-            var result = alert.showAndWait();
-            if (result.isEmpty() || result.get() == cancelBtn) {
-                return;
-            }
-            if (result.get() == saveBtn) {
-                saveSettingsToFile();
-            }
+        if (!confirmSaveChanges("exiting")) {
+            return;
         }
         Platform.exit();
         System.exit(0);
@@ -809,6 +845,10 @@ public class MargiaWindow extends Stage {
     }
 
     private void openSettingsFromFile(Path fileLocation) {
+        if (!confirmSaveChanges("opening another file")) {
+            return;
+        }
+        transportPanel.stopTiming();
         Options.getInstance().setFilename(fileLocation);
         try (var is = Files.newInputStream(Options.getInstance().getFilename())) {
             Options.getInstance().load(is);
@@ -819,6 +859,7 @@ public class MargiaWindow extends Stage {
             DieRoller.initFromOptions();
             Transport.instance().initFromOptions();
             updateTitle();
+            CommandCaretaker.clear();
             agentPanel.reset();
             agentPanel.init();
             agentPanel.initMusicians();
