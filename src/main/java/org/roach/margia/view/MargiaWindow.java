@@ -592,7 +592,7 @@ public class MargiaWindow extends Stage {
         grid.add(spinner, 1, 0);
 
         if (showCustomInputDialog("Add Musician Circle", grid)) {
-            agentPanel.addCircle(spinner.getValue());
+            agentPanel.new AddCircleCommand(spinner.getValue()).execute();
         }
     }
 
