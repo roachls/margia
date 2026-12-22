@@ -24,9 +24,9 @@ public class UiOptions {
     private double windSpeed = DEFAULT_WINDSPEED;
     private boolean animateBackground = false;
     private final Map<Integer, MusicianComponentOptions> musicianComponents = new LinkedHashMap<>();
-    private final DoubleProperty rippleExpansionSpeed = new SimpleDoubleProperty(3.0);
-    private final IntegerProperty maxActiveRipples = new SimpleIntegerProperty(32);
-    private final DoubleProperty rippleScreenFraction = new SimpleDoubleProperty(0.75);
+    private final DoubleProperty rippleExpansionSpeed = new SimpleDoubleProperty(1.0);
+    private final IntegerProperty maxActiveRipples = new SimpleIntegerProperty(64);
+    private final DoubleProperty rippleScreenFraction = new SimpleDoubleProperty(0.2);
     private final BooleanProperty threeDMode = new SimpleBooleanProperty(false);
     private final BooleanProperty showGuidelines = new SimpleBooleanProperty(false);
 
@@ -42,7 +42,7 @@ public class UiOptions {
      * default edge length
      */
     public static final int DEFAULT_EDGE_LENGTH = 60;
-    private static final double DEFAULT_GRAVITATIONAL_CONSTANT = 5.0;
+    private static final double DEFAULT_GRAVITATIONAL_CONSTANT = 0.5;
     private static final double DEFAULT_WINDSPEED = 0.0;
 
     /**
