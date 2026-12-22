@@ -9,7 +9,7 @@ import org.roach.margia.model.MusicianMessage;
  * 
  * @param musician {@link Musician} that will play the chord
  * @param message  message to transform
- * @param interval number of semitones to transpose up; zero leaves the chord unchanged
+ * @param interval number of scale steps to transpose up; zero leaves the chord unchanged
  */
 public record PlayChordUpInterval(Musician musician, MusicianMessage message, int interval) implements MusicalAction {
 
@@ -18,8 +18,11 @@ public record PlayChordUpInterval(Musician musician, MusicianMessage message, in
         if (message instanceof Chord chord) {
             if (Musician.REST.equals(chord))
                 return;
-            var newNotes = chord.getNotes().stream()
-                    .map(note -> (int) Math.clamp((long) note + interval, -1L, 127L)).toList();
+            if (interval == 0) {
+                musician.playChord(chord);
+                return;
+            }
+            var newNotes = chord.getNotes().stream().map(note -> musician.getKey().up(note, interval + 1)).toList();
             musician.playChord(chord.withNotes(newNotes));
         }
     }

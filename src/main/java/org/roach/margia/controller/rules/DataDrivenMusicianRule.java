@@ -25,12 +25,14 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     private static final Map<String, ActionSpec> ACTION_SPECS = Map.ofEntries(
             Map.entry("PLAY_CHORD", new ActionSpec((m, _) -> c -> List.of(new PlayChord(m, c)))),
             Map.entry("PLAY_CHORD_UP_INTERVAL", new ActionSpec(
-                    List.of(new ActionParamSpec("interval", "5", "Semitones to transpose up (or $prop)")), (m, p) -> {
+                    List.of(new ActionParamSpec("interval", "5",
+                            "Scale steps to transpose up; 0 repeats the chord (or $prop)")), (m, p) -> {
                         int interval = p.requireInt("interval");
                         return c -> List.of(new PlayChordUpInterval(m, c, interval));
                     })),
             Map.entry("PLAY_CHORD_DOWN_INTERVAL", new ActionSpec(
-                    List.of(new ActionParamSpec("interval", "5", "Semitones to transpose down (or $prop)")), (m, p) -> {
+                    List.of(new ActionParamSpec("interval", "5",
+                            "Scale steps to transpose down; 0 repeats the chord (or $prop)")), (m, p) -> {
                         int interval = p.requireInt("interval");
                         return c -> List.of(new PlayChordDownInterval(m, c, interval));
                     })),

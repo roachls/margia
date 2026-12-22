@@ -125,8 +125,8 @@ Each entry in a state's `actions` list specifies a `type` and an optional `param
 | Action `type` | Parameters (`params`) | Behavior |
 | :--- | :--- | :--- |
 | `PLAY_CHORD` | *(none)* | Plays the incoming `Chord` unchanged. |
-| `PLAY_CHORD_UP_INTERVAL` | `interval` *(int)* | Transposes the incoming chord up by `interval` scale degrees in the Musician's current `Key` (`1` = unison, `2` = 2nd, `5` = 5th). |
-| `PLAY_CHORD_DOWN_INTERVAL` | `interval` *(int)* | Transposes the incoming chord down by `interval` scale degrees in the Musician's current `Key`. |
+| `PLAY_CHORD_UP_INTERVAL` | `interval` *(int)* | Transposes the incoming chord up by `interval` scale steps in the Musician's current `Key`; `0` leaves it unchanged and `1` moves to the next note in the key. |
+| `PLAY_CHORD_DOWN_INTERVAL` | `interval` *(int)* | Transposes the incoming chord down by `interval` scale steps in the Musician's current `Key`; `0` leaves it unchanged and `1` moves to the previous note in the key. |
 | `PLAY_NOTE_UP_OCTAVE` | *(none)* | Transposes all notes in the incoming chord up 12 semitones. The Musician's musical options determine whether out-of-range notes are wrapped by octaves or omitted. |
 | `PLAY_CHORD_TWICE_LENGTH` | *(none)* | Plays the incoming chord at double duration (capped at 16 ticks / 1 whole note). |
 | `PLAY_CHORD_HALF_LENGTH` | *(none)* | Plays the incoming chord at half duration (minimum 1 tick). |
