@@ -445,8 +445,12 @@ public class RuleEditorDialog extends Dialog<Void> {
             MutableState ms = switch (stateDef) {
             case StateDef.AlwaysTransition a ->
                 new MutableState(name, ALWAYS_TRANSITION, "", a.nextState(), actions, "");
-            case StateDef.DelayedTransition d ->
-                new MutableState(name, DELAYED_TRANSITION, String.valueOf(d.delay()), d.wrappedState(), actions, "");
+            case StateDef.DelayedTransition d -> {
+                MutableState delayed = new MutableState(name, DELAYED_TRANSITION, String.valueOf(d.delay()),
+                        d.wrappedState(), actions, "");
+                delayed.onlyCountReceivedChords = d.onlyCountReceivedChords();
+                yield delayed;
+            }
             case StateDef.Countdown c ->
                 new MutableState(name, COUNTDOWN, String.valueOf(c.ticks()), c.nextState(), actions, "");
             case StateDef.PseudoRandom pr -> {
@@ -556,7 +560,7 @@ public class RuleEditorDialog extends Dialog<Void> {
         return switch (type) {
         case ALWAYS_TRANSITION -> "Executes its actions every tick and immediately transitions to the next state.";
         case DELAYED_TRANSITION ->
-            "Waits for the configured delay (in ticks), then executes its actions and transitions to the wrapped state.";
+            "By default, runs wrapped-state actions for each received chord and transitions after the configured chord count; when tick-counting is enabled, delays each wrapped action by the configured number of ticks.";
         case COUNTDOWN ->
             "Executes its actions each time it is entered while counting down; transitions to the next state when the counter reaches 0.";
         case PSEUDO_RANDOM ->
@@ -598,9 +602,10 @@ public class RuleEditorDialog extends Dialog<Void> {
     private void openParametersEditor(MutableState st, Runnable onUpdated) {
         List<String> propKeys = propertyRows.stream().map(p -> p.key).filter(k -> k != null && !k.isBlank()).toList();
         StateParametersDialog dialog = new StateParametersDialog(getDialogPane().getScene().getWindow(), st.name,
-                st.type, st.numberOrPlaceholder, propKeys);
-        dialog.showAndWait().ifPresent(updatedVal -> {
-            st.numberOrPlaceholder = updatedVal;
+                st.type, st.numberOrPlaceholder, st.onlyCountReceivedChords, propKeys);
+        dialog.showAndWait().ifPresent(parameters -> {
+            st.numberOrPlaceholder = parameters.value();
+            st.onlyCountReceivedChords = parameters.onlyCountReceivedChords();
             onUpdated.run();
         });
     }
@@ -1304,6 +1309,7 @@ public class RuleEditorDialog extends Dialog<Void> {
         String targetState;
         String rangesText;
         List<ActionDef> actions;
+        boolean onlyCountReceivedChords = true;
         double x = -1;
         double y = -1;
 
@@ -1325,8 +1331,8 @@ public class RuleEditorDialog extends Dialog<Void> {
             return switch (type) {
             case ALWAYS_TRANSITION ->
                 new StateDef.AlwaysTransition(immutableActions, targetState.trim(), savedX, savedY);
-            case DELAYED_TRANSITION ->
-                new StateDef.DelayedTransition(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
+            case DELAYED_TRANSITION -> new StateDef.DelayedTransition(parseNumericArg(), immutableActions,
+                    targetState.trim(), savedX, savedY, onlyCountReceivedChords);
             case COUNTDOWN ->
                 new StateDef.Countdown(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
             case PSEUDO_RANDOM -> new StateDef.PseudoRandom(parseNumericArg(), immutableActions,

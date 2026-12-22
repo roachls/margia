@@ -67,6 +67,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
                 _ -> Options.getInstance().getDefaultMusicianOptions().copy(id));
         musicianOptions.setId(id);
         musicianOptions.getRuleOptions().addChangeListener(RuleOptions.RULE_NAME_PROPERTY, this);
+        musicianOptions.getRuleOptions().addChangeListener(RuleOptions.RULE_SPECIFIC_OPTIONS_PROPERTY, this);
 
         var initialRuleName = musicianOptions.getRuleOptions().getName();
         if (initialRuleName != null && !initialRuleName.isEmpty()) {
@@ -80,6 +81,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         Options.getInstance().getMusicians().put(options.getId(), options);
         this.id = options.getId();
         musicianOptions.getRuleOptions().addChangeListener(RuleOptions.RULE_NAME_PROPERTY, this);
+        musicianOptions.getRuleOptions().addChangeListener(RuleOptions.RULE_SPECIFIC_OPTIONS_PROPERTY, this);
     }
 
     private Musician() {
@@ -484,12 +486,14 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
 
     @Override
     public void stateChanged(ChangeEvent e) {
-        if (e.getSource() instanceof ChangeSource(String propertyName, Object newValue)
-                && RuleOptions.RULE_NAME_PROPERTY.equals(propertyName)) {
-            var ruleName = (String) newValue;
-            findRuleFromName(this, this.musicianOptions.getRuleOptions(), ruleName);
+        if (e.getSource() instanceof ChangeSource(String propertyName, Object newValue)) {
+            if (RuleOptions.RULE_NAME_PROPERTY.equals(propertyName)) {
+                var ruleName = (String) newValue;
+                findRuleFromName(this, this.musicianOptions.getRuleOptions(), ruleName);
+            } else if (RuleOptions.RULE_SPECIFIC_OPTIONS_PROPERTY.equals(propertyName) && rule != null) {
+                rule.ruleOptionsChanged();
+            }
         }
-
     }
 
 }

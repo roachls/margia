@@ -124,6 +124,12 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     public RuleDefinition getDefinition() { return definition; }
 
     @Override
+    public void ruleOptionsChanged() {
+        actionsToTake.clear();
+        initActionsAfterMusicianAssigned();
+    }
+
+    @Override
     public void initActionsAfterMusicianAssigned() {
         Map<String, Object> resolvedProps = resolveRuleProperties();
         Map<String, MusicianState> states = new LinkedHashMap<>();
@@ -141,7 +147,7 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     }
 
     private Map<String, Object> resolveRuleProperties() {
-        RuleOptions ruleOptions = Options.getInstance().getMusicians().get(musician.getId()).getRuleOptions();
+        RuleOptions ruleOptions = musician.getOptions().getRuleOptions();
         Map<String, Object> resolvedProps = new LinkedHashMap<>();
         for (RulePropertyDescriptor desc : descriptors) {
             Object rawVal = ruleOptions.getRuleSpecificOptionOrDefault(desc.key(), desc.defaultValue());
@@ -170,8 +176,8 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
         ParamResolver resolver = new ParamResolver(Map.of(), props, "state '" + stateName + "'");
         MusicianState created = switch (def) {
         case StateDef.AlwaysTransition _ -> new AlwaysTransitionState(stateName);
-        case StateDef.DelayedTransition d ->
-            new DelayedTransitionState(stateName, resolver.resolveInt(d.delay(), "delay"));
+        case StateDef.DelayedTransition d -> new DelayedTransitionState(stateName,
+                resolver.resolveInt(d.delay(), "delay"), d.onlyCountReceivedChords());
         case StateDef.PseudoRandom p -> new PseudoRandomState(stateName, resolver.resolveInt(p.maxRoll(), "maxRoll"));
         case StateDef.DieRolling dr -> new DieRollingState(stateName, resolver.resolveString(dr.dice(), "dice"));
         case StateDef.NeverTransition _ -> new NeverTransitionState(stateName);

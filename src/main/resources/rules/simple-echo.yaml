@@ -21,6 +21,7 @@ states:
   wait:
     type: DELAYED_TRANSITION
     delay: "$echoDelay"
+    onlyCountReceivedChords: false
     wrappedState: echoNote
 
   echoNote:

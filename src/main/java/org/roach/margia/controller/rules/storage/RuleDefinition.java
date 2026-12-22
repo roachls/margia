@@ -192,18 +192,27 @@ public record RuleDefinition(String name, String startingState, List<PropertyDef
          * @param x            the x-position on screen
          * @param y            the y-position on screen
          */
-        record DelayedTransition(Object delay, List<ActionDef> actions, String wrappedState, Double x, Double y)
-                implements StateDef {
+        record DelayedTransition(Object delay, List<ActionDef> actions, String wrappedState, Double x, Double y,
+                Boolean onlyCountReceivedChords) implements StateDef {
             public DelayedTransition {
                 actions = actions != null ? List.copyOf(actions) : List.of();
+                onlyCountReceivedChords = onlyCountReceivedChords != null ? onlyCountReceivedChords : Boolean.TRUE;
+            }
+
+            public DelayedTransition(Object delay, List<ActionDef> actions, String wrappedState, Double x, Double y) {
+                this(delay, actions, wrappedState, x, y, true);
             }
 
             public DelayedTransition(Object delay, String wrappedState, Double x, Double y) {
-                this(delay, List.of(), wrappedState, x, y);
+                this(delay, List.of(), wrappedState, x, y, true);
+            }
+
+            public DelayedTransition(Object delay, String wrappedState, boolean onlyCountReceivedChords) {
+                this(delay, List.of(), wrappedState, null, null, onlyCountReceivedChords);
             }
 
             public DelayedTransition(Object delay, String wrappedState) {
-                this(delay, List.of(), wrappedState, null, null);
+                this(delay, List.of(), wrappedState, null, null, true);
             }
         }
 

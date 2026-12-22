@@ -15,22 +15,38 @@ import javafx.stage.Window;
  * Modal dialog for editing type-specific parameters of a rule state (ticks,
  * maxRoll, dice expression, or condition + threshold).
  */
-public class StateParametersDialog extends Dialog<String> {
+public class StateParametersDialog extends Dialog<StateParametersDialog.Parameters> {
+
+    private static final String DIE_ROLLING = "DIE_ROLLING";
+    private static final String DELAYED_TRANSITION = "DELAYED_TRANSITION";
+    private static final String TICK_MODULO = "TICK_MODULO";
+    private static final String CHORDS_PLAYED_GTE = "CHORDS_PLAYED_GTE";
+
+    /**
+     * Parameters record
+     * 
+     * @param value
+     * @param onlyCountReceivedChords
+     */
+    public record Parameters(String value, boolean onlyCountReceivedChords) {
+    }
 
     private static final String BOLD_STYLE = "-fx-font-weight: bold;";
-    private static final List<String> SUPPORTED_CONDITIONS = List.of("CHORDS_PLAYED_GTE", "TICK_MODULO", "IS_MUTED",
+    private static final List<String> SUPPORTED_CONDITIONS = List.of(CHORDS_PLAYED_GTE,
+            TICK_MODULO, "IS_MUTED",
             "HAS_LAST_CHORD", "QUEUE_EMPTY");
-    private static final Set<String> THRESHOLD_CONDITIONS = Set.of("CHORDS_PLAYED_GTE", "TICK_MODULO");
+    private static final Set<String> THRESHOLD_CONDITIONS = Set.of(CHORDS_PLAYED_GTE, TICK_MODULO);
 
     /**
      * @param owner
      * @param stateName
      * @param stateType
      * @param currentValue
+     * @param onlyCountReceivedChords 
      * @param availablePropertyKeys
      */
     public StateParametersDialog(Window owner, String stateName, String stateType, String currentValue,
-            List<String> availablePropertyKeys) {
+            boolean onlyCountReceivedChords, List<String> availablePropertyKeys) {
         initOwner(owner);
         setTitle("Configure Parameters — State '" + stateName + "' (" + stateType + ")");
         setResizable(true);
@@ -41,6 +57,12 @@ public class StateParametersDialog extends Dialog<String> {
         grid.setPadding(new Insets(12));
 
         String initial = currentValue != null ? currentValue.trim() : "";
+        CheckBox countReceivedChordsCheckBox = DELAYED_TRANSITION.equals(stateType)
+                ? new CheckBox("Only count received chords")
+                : null;
+        if (countReceivedChordsCheckBox != null) {
+            countReceivedChordsCheckBox.setSelected(onlyCountReceivedChords);
+        }
 
         if ("CONDITIONAL".equals(stateType)) {
             String[] parts = initial.split(":", 2);
@@ -91,27 +113,28 @@ public class StateParametersDialog extends Dialog<String> {
                 String cond = condCombo.getValue();
                 if (THRESHOLD_CONDITIONS.contains(cond)) {
                     String thresh = threshField.getText().trim();
-                    return cond + ":" + (thresh.isEmpty() ? "0" : thresh);
+                    return new Parameters(cond + ":" + (thresh.isEmpty() ? "0" : thresh), true);
                 }
-                return cond + ":0";
+                return new Parameters(cond + ":0", true);
             });
         } else {
             String fieldLabel = switch (stateType) {
-            case "DELAYED_TRANSITION" -> "Delay (ticks):";
+            case DELAYED_TRANSITION -> "Delay (ticks):";
             case "COUNTDOWN" -> "Countdown (ticks):";
             case "PSEUDO_RANDOM" -> "Max Roll:";
-            case "DIE_ROLLING" -> "Dice Expression:";
+            case DIE_ROLLING -> "Dice Expression:";
             default -> "Parameter:";
             };
             String prompt = switch (stateType) {
-            case "DIE_ROLLING" -> "e.g. 1d20, 2d6, or $prop";
+            case DIE_ROLLING -> "e.g. 1d20, 2d6, or $prop";
             default -> "Integer or $property";
             };
             String helper = switch (stateType) {
-            case "DELAYED_TRANSITION" -> "Number of ticks to wait before transitioning to the target state.";
+            case DELAYED_TRANSITION ->
+                "In tick-counting mode, number of ticks after a chord before running the wrapped state's actions.";
             case "COUNTDOWN" -> "Number of ticks/activations before transitioning to the next state.";
             case "PSEUDO_RANDOM" -> "Upper bound for the pseudo-random roll (ranges are matched against 1..maxRoll).";
-            case "DIE_ROLLING" -> "Standard dice notation (e.g., 1d20, 2d6) or a $property placeholder.";
+            case DIE_ROLLING -> "Standard dice notation (e.g., 1d20, 2d6) or a $property placeholder.";
             default -> "";
             };
 
@@ -128,9 +151,18 @@ public class StateParametersDialog extends Dialog<String> {
 
             grid.addRow(0, lbl, valueField);
             grid.add(helperLbl, 0, 1, 2, 1);
-            addPropertyHint(grid, 2, availablePropertyKeys);
+            int propertyHintRow = 2;
+            if (countReceivedChordsCheckBox != null) {
+                grid.add(countReceivedChordsCheckBox, 0, 2, 2, 1);
+                propertyHintRow = 3;
+            }
+            addPropertyHint(grid, propertyHintRow, availablePropertyKeys);
 
-            setResultConverter(btn -> btn == ButtonType.OK ? valueField.getText().trim() : null);
+            setResultConverter(
+                    btn -> btn == ButtonType.OK
+                            ? new Parameters(valueField.getText().trim(),
+                                    countReceivedChordsCheckBox == null || countReceivedChordsCheckBox.isSelected())
+                            : null);
         }
 
         VBox root = new VBox(8, grid);
@@ -158,8 +190,8 @@ public class StateParametersDialog extends Dialog<String> {
             return "";
         }
         return switch (condition) {
-        case "CHORDS_PLAYED_GTE" -> "True when the musician has played at least 'Threshold' chords.";
-        case "TICK_MODULO" -> "True when (currentTick % Threshold == 0).";
+        case CHORDS_PLAYED_GTE -> "True when the musician has played at least 'Threshold' chords.";
+        case TICK_MODULO -> "True when (currentTick % Threshold == 0).";
         case "IS_MUTED" -> "True when this musician is currently muted (no threshold needed).";
         case "HAS_LAST_CHORD" -> "True when this musician has a recorded last chord (no threshold needed).";
         case "QUEUE_EMPTY" -> "True when this musician's incoming message queue is empty (no threshold needed).";
