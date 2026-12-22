@@ -17,7 +17,6 @@ import org.roach.margia.storage.Options;
 import org.roach.margia.storage.Persistence;
 import org.roach.margia.util.DieRoller;
 import org.roach.margia.util.MargiaFileUtils;
-import org.roach.margia.view.AgentPanel.EditMode;
 import org.roach.margia.view.AgentPanel.FanDirection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -177,16 +176,6 @@ public class MargiaWindow extends Stage {
     private Button selectConnectedBtn;
 
     @FXML
-    private ToggleButton selectModeBtn;
-    @FXML
-    private ToggleButton addModeBtn;
-    @FXML
-    private ToggleButton moveModeBtn;
-    @FXML
-    private ToggleButton connectModeBtn;
-    @FXML
-    private ToggleGroup modeGroup;
-    @FXML
     private Button showUiOptions;
 
     @FXML
@@ -255,25 +244,6 @@ public class MargiaWindow extends Stage {
 
     @FXML
     private void initialize() {
-        // Configure mode toggle buttons
-        selectModeBtn.setUserData(EditMode.SELECT);
-        addModeBtn.setUserData(EditMode.ADD);
-        moveModeBtn.setUserData(EditMode.MOVE);
-        connectModeBtn.setUserData(EditMode.CONNECT);
-        selectModeBtn.setSelected(true);
-
-        modeGroup.selectedToggleProperty().addListener((_, oldToggle, newToggle) -> {
-            if (newToggle == null) {
-                if (oldToggle != null) {
-                    oldToggle.setSelected(true);
-                }
-                return;
-            }
-            if (newToggle.getUserData() instanceof EditMode mode) {
-                agentPanel.setEditMode(mode);
-            }
-        });
-
         optionsWindow = new OptionsWindow(this::hideOptionsSidebar);
         SplitPane.setResizableWithParent(optionsWindow, false);
 
@@ -339,15 +309,6 @@ public class MargiaWindow extends Stage {
         configureButton(connectBtn, CONNECT, "Connect selected");
         configureButton(disconnectBtn, DISCONNECT, "Disconnect selected");
         configureButton(selectConnectedBtn, SELECT_CONNECTED, "Select connected");
-        // Mode toggle button icons and tooltips
-        selectModeBtn.setGraphic(getMenuIcon(SELECT));
-        selectModeBtn.setTooltip(new Tooltip("Selection mode"));
-        addModeBtn.setGraphic(getMenuIcon(ADD));
-        addModeBtn.setTooltip(new Tooltip("Add Musician(s)"));
-        moveModeBtn.setGraphic(getMenuIcon(MOVE));
-        moveModeBtn.setTooltip(new Tooltip("Move Musician mode"));
-        connectModeBtn.setGraphic(getMenuIcon(CONNECT));
-        connectModeBtn.setTooltip(new Tooltip("Connect/Disconnect two musicians"));
         configureButton(addMultipleBtn, ADD, "Add N musicians");
         configureButton(addCircleBtn, ADD_CIRCLE, "Add musician circle");
         configureButton(addGridBtn, ADD_GRID, "Add musician grid");
@@ -600,7 +561,7 @@ public class MargiaWindow extends Stage {
     @FXML
     private void onAddMultipleClicked() {
         var grid = createDialogGrid();
-        var spinner = createIntDialogSpinner(2, 1, 1000, 1);
+        var spinner = createIntDialogSpinner(1, 1, 1000, 1);
         grid.add(new Label("Number to add"), 0, 0);
         grid.add(spinner, 1, 0);
 
@@ -853,6 +814,7 @@ public class MargiaWindow extends Stage {
         try (var is = Files.newInputStream(Options.getInstance().getFilename())) {
             Options.getInstance().load(is);
             Options.getInstance().setSaveDir(fileLocation.getParent());
+            Transport.instance().reset();
             registerListeners();
             optionsWindow.updateOptions();
             Key.initFromOptions();

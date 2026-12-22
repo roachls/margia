@@ -142,21 +142,6 @@
 						onAction="#onDisconnectClicked" />
 					<Button fx:id="selectConnectedBtn" focusTraversable="false"
 						onAction="#onSelectConnectedClicked" />
-					<Separator />
-					<Label text="Mode:" />
-					<ToggleButton fx:id="selectModeBtn"
-						focusTraversable="false">
-						<toggleGroup>
-							<ToggleGroup fx:id="modeGroup" />
-						</toggleGroup>
-					</ToggleButton>
-					<ToggleButton fx:id="addModeBtn"
-						focusTraversable="false" toggleGroup="$modeGroup" />
-					<ToggleButton fx:id="moveModeBtn"
-						focusTraversable="false" toggleGroup="$modeGroup" />
-					<ToggleButton fx:id="connectModeBtn"
-						focusTraversable="false" toggleGroup="$modeGroup" />
-					<Separator />
 					<Button fx:id="showUiOptions" text="Options"
 						focusTraversable="false" onAction="#onShowOptionsClicked" />
 					<Button fx:id="ruleEditorBtn" text="Rules..."

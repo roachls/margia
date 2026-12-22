@@ -74,6 +74,13 @@ public abstract non-sealed class AbstractMusicianRule implements MusicianRule {
         state = startingState;
     }
 
+    /**
+     * Called when this musician's rule-specific options change.
+     */
+    public void ruleOptionsChanged() {
+        // Most rules read their options directly during action calculation.
+    }
+
     @Override
     @SuppressWarnings({ "java:S899", "java:S3776" })
     public void calculateAction(long tick) {

@@ -22,6 +22,9 @@ public class CommandCaretaker {
         UNDO_STACK.push(memento);
     }
 
+    /**
+     * Clear the stack
+     */
     public static void clear() {
         UNDO_STACK.clear();
     }

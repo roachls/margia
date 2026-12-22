@@ -7,6 +7,8 @@ import org.roach.margia.controller.rules.MusicianRule;
 import org.roach.margia.controller.rules.RulePropertyDescriptor;
 import org.roach.margia.controller.rules.RulePropertyDescriptor.*;
 import org.roach.margia.controller.rules.storage.RuleRepository;
+import org.roach.margia.model.Chord;
+import org.roach.margia.model.Note;
 import org.roach.margia.model.RuleOptions;
 
 import javafx.application.Platform;
@@ -159,7 +161,7 @@ public class MusicianRuleOptionsPanel extends VBox {
         case EnumProperty<?> ep -> buildEnumComboBox(ep, resolvedValue, !allSame);
         case StringListProperty slp -> buildStringListComboBox(slp, resolvedValue, !allSame);
         case StringProperty sp -> buildTextField(sp, resolvedValue, !allSame);
-        case ChordListProperty clp -> buildTextField(clp, resolvedValue, !allSame);
+        case ChordListProperty clp -> buildChordSequenceButton(clp, resolvedValue);
         };
 
         if (!allSame) {
@@ -262,15 +264,77 @@ public class MusicianRuleOptionsPanel extends VBox {
         });
         return textField;
     }
-    
-    private TextField buildTextField(ChordListProperty prop, Object currentVal, boolean mismatch) {
-        var textField = new TextField(mismatch || currentVal == null ? "" : currentVal.toString());
-        
-        textField.textProperty().addListener((_, _, newVal) -> {
-            textField.setStyle("");
-            applyOptionValue(prop.key(), newVal);
+
+    private Button buildChordSequenceButton(ChordListProperty prop, Object currentVal) {
+        List<Chord> initialChords;
+        String invalidValue = null;
+        try {
+            initialChords = toChordList(currentVal);
+        } catch (IllegalArgumentException exception) {
+            initialChords = List.of();
+            invalidValue = exception.getMessage();
+        }
+
+        var button = new Button();
+        button.setUserData(initialChords);
+        if (invalidValue == null) {
+            updateChordSequenceButton(button, initialChords);
+        } else {
+            button.setText("Repair chord sequence");
+            button.setTooltip(new Tooltip("The saved chord sequence is invalid: " + invalidValue));
+        }
+
+        button.setOnAction(_ -> {
+            List<Chord> chords = toChordList(button.getUserData());
+            var owner = getScene() == null ? null : getScene().getWindow();
+            new ChordSequenceDialog(owner, chords).showAndWait().ifPresent(editedChords -> {
+                String value = serializeChordList(editedChords);
+                button.setUserData(editedChords);
+                updateChordSequenceButton(button, editedChords);
+                button.setStyle("");
+                applyOptionValue(prop.key(), value);
+            });
         });
-        return textField;
+        return button;
+    }
+
+    private static List<Chord> toChordList(Object value) {
+        if (value == null) {
+            return List.of();
+        }
+        if (value instanceof List<?> values) {
+            List<Chord> chords = new ArrayList<>();
+            for (Object item : values) {
+                switch (item) {
+                case Chord chord -> chords.add(chord);
+                case String chordString -> chords.add(Chord.fromString(chordString));
+                default -> throw new IllegalArgumentException("Expected a list of chords");
+                }
+            }
+            return List.copyOf(chords);
+        }
+        if (value instanceof String chordList) {
+            return Chord.listFromString(chordList);
+        }
+        throw new IllegalArgumentException("Expected a chord list");
+    }
+
+    private static String serializeChordList(List<Chord> chords) {
+        return chords.stream().map(chord -> {
+            String notes = chord.notes().stream().sorted().map(String::valueOf)
+                    .collect(java.util.stream.Collectors.joining(";"));
+            return "{(" + notes + ")/" + chord.velocity() + "/" + chord.length() + "}";
+        }).collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    private static void updateChordSequenceButton(Button button, List<Chord> chords) {
+        button.setText("Edit sequence (" + chords.size() + (chords.size() == 1 ? " chord)" : " chords)"));
+        String summary = chords.stream().map(chord -> {
+            String notes = chord.notes().stream().sorted().map(Note::getNoteName)
+                    .collect(java.util.stream.Collectors.joining(", "));
+            return notes.isEmpty() ? "Rest" : notes;
+        }).collect(java.util.stream.Collectors.joining(" → "));
+        button.setTooltip(new Tooltip(summary.isEmpty() ? "No chords" : summary));
     }
 
     private void applyOptionValue(String key, Object value) {

@@ -445,8 +445,13 @@ public class RuleEditorDialog extends Dialog<Void> {
             MutableState ms = switch (stateDef) {
             case StateDef.AlwaysTransition a ->
                 new MutableState(name, ALWAYS_TRANSITION, "", a.nextState(), actions, "");
-            case StateDef.DelayedTransition d ->
-                new MutableState(name, DELAYED_TRANSITION, String.valueOf(d.delay()), d.wrappedState(), actions, "");
+            case StateDef.DelayedTransition d -> {
+                MutableState delayed = new MutableState(name, DELAYED_TRANSITION, String.valueOf(d.delay()),
+                        d.wrappedState(), actions, "");
+                delayed.parameters = new StateParametersDialog.DelayedTransitionParameters(String.valueOf(d.delay()),
+                        d.onlyCountReceivedChords());
+                yield delayed;
+            }
             case StateDef.Countdown c ->
                 new MutableState(name, COUNTDOWN, String.valueOf(c.ticks()), c.nextState(), actions, "");
             case StateDef.PseudoRandom pr -> {
@@ -556,7 +561,7 @@ public class RuleEditorDialog extends Dialog<Void> {
         return switch (type) {
         case ALWAYS_TRANSITION -> "Executes its actions every tick and immediately transitions to the next state.";
         case DELAYED_TRANSITION ->
-            "Waits for the configured delay (in ticks), then executes its actions and transitions to the wrapped state.";
+            "By default, runs wrapped-state actions for each received chord and transitions after the configured chord count; when tick-counting is enabled, delays each wrapped action by the configured number of ticks.";
         case COUNTDOWN ->
             "Executes its actions each time it is entered while counting down; transitions to the next state when the counter reaches 0.";
         case PSEUDO_RANDOM ->
@@ -598,9 +603,9 @@ public class RuleEditorDialog extends Dialog<Void> {
     private void openParametersEditor(MutableState st, Runnable onUpdated) {
         List<String> propKeys = propertyRows.stream().map(p -> p.key).filter(k -> k != null && !k.isBlank()).toList();
         StateParametersDialog dialog = new StateParametersDialog(getDialogPane().getScene().getWindow(), st.name,
-                st.type, st.numberOrPlaceholder, propKeys);
-        dialog.showAndWait().ifPresent(updatedVal -> {
-            st.numberOrPlaceholder = updatedVal;
+                st.type, st.parameters, propKeys);
+        dialog.showAndWait().ifPresent(parameters -> {
+            st.parameters = parameters;
             onUpdated.run();
         });
     }
@@ -889,8 +894,8 @@ public class RuleEditorDialog extends Dialog<Void> {
                         MutableState dst = byName.get(src.targetState.trim());
                         if (dst != null) {
                             String lbl = switch (src.type) {
-                            case DELAYED_TRANSITION -> "delay " + src.numberOrPlaceholder;
-                            case COUNTDOWN -> "count " + src.numberOrPlaceholder;
+                            case DELAYED_TRANSITION -> "delay " + src.parameterValue();
+                            case COUNTDOWN -> "count " + src.parameterValue();
                             default -> "next";
                             };
                             drawArrow(src, dst, lbl, () -> {
@@ -1181,17 +1186,17 @@ public class RuleEditorDialog extends Dialog<Void> {
             typeDescLabel.setWrapText(true);
 
             typeBox.setOnAction(_ -> {
-                st.type = typeBox.getValue();
+                st.setType(typeBox.getValue());
                 String desc = describeStateType(st.type);
                 graphTypeTip.setText(desc);
                 typeDescLabel.setText(desc);
                 redraw();
             });
 
-            TextField numField = new TextField(st.numberOrPlaceholder);
+            TextField numField = new TextField(st.parameterValue());
             numField.setPromptText("ticks/roll/$prop");
             numField.setPrefWidth(95);
-            numField.textProperty().addListener((_, _, nv) -> st.numberOrPlaceholder = nv);
+            numField.textProperty().addListener((_, _, nv) -> st.setParameterValue(nv));
 
             Button editActionsBtn = new Button("Actions (" + st.actions.size() + ")...");
             editActionsBtn.setTooltip(new Tooltip(serializeActionsSummary(st.actions)));
@@ -1300,7 +1305,7 @@ public class RuleEditorDialog extends Dialog<Void> {
     private static class MutableState {
         String name;
         String type;
-        String numberOrPlaceholder;
+        StateParametersDialog.Parameters parameters;
         String targetState;
         String rangesText;
         List<ActionDef> actions;
@@ -1311,10 +1316,38 @@ public class RuleEditorDialog extends Dialog<Void> {
                 String rangesText) {
             this.name = name;
             this.type = type;
-            this.numberOrPlaceholder = numberOrPlaceholder;
+            this.parameters = type.equals(DELAYED_TRANSITION)
+                    ? new StateParametersDialog.DelayedTransitionParameters(numberOrPlaceholder, true)
+                    : new StateParametersDialog.ValueParameters(numberOrPlaceholder);
             this.targetState = targetState;
             this.actions = actions != null ? new ArrayList<>(actions) : new ArrayList<>();
             this.rangesText = rangesText;
+        }
+
+        String parameterValue() {
+            return parameters.value() != null ? parameters.value() : "";
+        }
+
+        void setParameterValue(String value) {
+            if (parameters instanceof StateParametersDialog.DelayedTransitionParameters delayed) {
+                parameters = new StateParametersDialog.DelayedTransitionParameters(value,
+                        delayed.onlyCountReceivedChords());
+            } else {
+                parameters = new StateParametersDialog.ValueParameters(value);
+            }
+        }
+
+        void setType(String newType) {
+            String currentValue = parameterValue();
+            type = newType;
+            if (DELAYED_TRANSITION.equals(newType)) {
+                boolean countReceivedChords = parameters instanceof StateParametersDialog.DelayedTransitionParameters delayed
+                        ? delayed.onlyCountReceivedChords()
+                        : true;
+                parameters = new StateParametersDialog.DelayedTransitionParameters(currentValue, countReceivedChords);
+            } else {
+                parameters = new StateParametersDialog.ValueParameters(currentValue);
+            }
         }
 
         StateDef toStateDef() {
@@ -1325,19 +1358,20 @@ public class RuleEditorDialog extends Dialog<Void> {
             return switch (type) {
             case ALWAYS_TRANSITION ->
                 new StateDef.AlwaysTransition(immutableActions, targetState.trim(), savedX, savedY);
-            case DELAYED_TRANSITION ->
-                new StateDef.DelayedTransition(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
+            case DELAYED_TRANSITION -> new StateDef.DelayedTransition(parseNumericArg(), immutableActions,
+                    targetState.trim(), savedX, savedY,
+                    ((StateParametersDialog.DelayedTransitionParameters) parameters).onlyCountReceivedChords());
             case COUNTDOWN ->
                 new StateDef.Countdown(parseNumericArg(), immutableActions, targetState.trim(), savedX, savedY);
             case PSEUDO_RANDOM -> new StateDef.PseudoRandom(parseNumericArg(), immutableActions,
                     parseRangeTransitions(rangesText), savedX, savedY);
             case NEVER_TRANSITION -> new StateDef.NeverTransition(immutableActions, savedX, savedY);
-            case DIE_ROLLING -> new StateDef.DieRolling(numberOrPlaceholder.trim(), immutableActions,
+            case DIE_ROLLING -> new StateDef.DieRolling(parameterValue().trim(), immutableActions,
                     parseRangeTransitions(rangesText), savedX, savedY);
             case NOTE_BASED ->
                 new StateDef.NoteBased(immutableActions, parseNoteTransitions(rangesText), savedX, savedY);
             case CONDITIONAL -> {
-                List<String> condParts = List.of(numberOrPlaceholder.split(":", 2));
+                List<String> condParts = List.of(parameterValue().split(":", 2));
                 String condName = condParts.getFirst().trim();
                 Object thresh = 0;
                 if (condParts.size() > 1 && !condParts.get(1).trim().isEmpty()) {
@@ -1355,7 +1389,7 @@ public class RuleEditorDialog extends Dialog<Void> {
         }
 
         private Object parseNumericArg() {
-            String trimmed = numberOrPlaceholder.trim();
+            String trimmed = parameterValue().trim();
             if (trimmed.startsWith("$")) {
                 return trimmed;
             }
@@ -1545,7 +1579,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             if (!stateTypeHasParameters(st.type)) {
                 return "—";
             }
-            String raw = st.numberOrPlaceholder != null ? st.numberOrPlaceholder.trim() : "";
+            String raw = st.parameterValue().trim();
             if (raw.isEmpty()) {
                 return NOT_SET;
             }

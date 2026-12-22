@@ -50,7 +50,6 @@ public class AgentPanel extends Pane {
     private Point2D startSelection;
     private Point2D endSelection;
     private boolean isConnecting;
-    private EditMode mode = EditMode.SELECT;
     private Point2D dragStart;
     private Point2D dragEnd;
 
@@ -388,15 +387,10 @@ public class AgentPanel extends Pane {
             double fovRad = Math.toRadians(camera.getFieldOfView());
             double focalLength = (h / 2.0) / Math.tan(fovRad / 2.0);
 
-            for (var ripple : ripples) {
-                double alpha = ripple.opacity();
-                if (alpha <= 0.005) {
-                    continue;
-                }
-
+            ripples.stream().filter(r -> r.opacity() > 0.005).forEach(ripple -> {
                 Point3D camSpace = camera.sceneToLocal(worldRoot.localToScene(ripple.center));
                 if (camSpace == null || camSpace.getZ() <= camera.getNearClip()) {
-                    continue;
+                    return;
                 }
 
                 double perspectiveScale = focalLength / camSpace.getZ();
@@ -405,13 +399,13 @@ public class AgentPanel extends Pane {
                 double screenRadius = ripple.radius * perspectiveScale;
 
                 if (screenRadius <= 0.5) {
-                    continue;
+                    return;
                 }
 
-                gc.setStroke(ripple.color.deriveColor(0, 1.0, 1.0, alpha));
+                gc.setStroke(ripple.color.deriveColor(0, 1.0, 1.0, ripple.opacity()));
                 gc.setLineWidth(2.2 * Math.clamp(perspectiveScale, 0.4, 2.5));
                 gc.strokeOval(screenX - screenRadius, screenY - screenRadius, screenRadius * 2.0, screenRadius * 2.0);
-            }
+            });
             gc.restore();
         }
 
@@ -680,58 +674,56 @@ public class AgentPanel extends Pane {
 
     private class MouseHandler {
         private MusicianComponent source;
-        private MusicianComponent movingComponent;
         private Point2D lastMousePos;
         private boolean isOrbiting = false;
         private boolean isPanning = false;
-        private Point3D moveStartPos;
-        private boolean moveStartLocked;
+        private boolean isSelecting = false;
+        private boolean isMoving = false;
+        private boolean ignoreLeftAction = false;
+        private MusicianComponent pressedComponent;
+        private final Map<MusicianComponent, MoveSnapshot> moveSnapshots = new IdentityHashMap<>();
+
+        private record MoveSnapshot(Point3D position, boolean locked) {
+        }
 
         void mousePressed(MouseEvent e) {
-            requestFocus(); // Ensure AgentPanel receives keyboard shortcuts
+            requestFocus();
             lastMousePos = new Point2D(e.getX(), e.getY());
+            ignoreLeftAction = false;
+            pressedComponent = null;
+            isSelecting = false;
+            isMoving = false;
+            moveSnapshots.clear();
             boolean is3D = Options.getInstance().getUiOptions().isThreeDMode();
 
-            if (is3D) {
-                // Middle-click or Shift+Right-click pans the camera focal point
-                if (e.getButton() == MouseButton.MIDDLE
-                        || (e.getButton() == MouseButton.SECONDARY && e.isShiftDown())) {
-                    isPanning = true;
-                    autoOrbit = false;
-                    setCursor(Cursor.MOVE);
-                    return;
-                }
-                // Right-click or Alt+Left-click orbits the camera
-                if (e.getButton() == MouseButton.SECONDARY || (e.getButton() == MouseButton.PRIMARY && e.isAltDown())) {
-                    isOrbiting = true;
-                    autoOrbit = false;
-                    setCursor(Cursor.CLOSED_HAND);
-                    return;
-                }
+            if (e.getButton() == MouseButton.MIDDLE
+                    || (e.getButton() == MouseButton.PRIMARY && e.isControlDown() && findMusicianAt(e) == null)) {
+                isPanning = true;
+                autoOrbit = false;
+                setCursor(Cursor.MOVE);
+                return;
+            }
+
+            if (is3D && (e.getButton() == MouseButton.SECONDARY
+                    || (e.getButton() == MouseButton.PRIMARY && e.isAltDown()))) {
+                isOrbiting = true;
+                autoOrbit = false;
+                setCursor(Cursor.CLOSED_HAND);
+                return;
             }
 
             if (e.getButton() == MouseButton.PRIMARY) {
-                leftMouseButtonPressed(e);
+                if (!is3D && e.isAltDown()) {
+                    ignoreLeftAction = true;
+                } else {
+                    leftMouseButtonPressed(e);
+                }
             }
         }
 
         void mouseScrolled(ScrollEvent e) {
             boolean is3D = Options.getInstance().getUiOptions().isThreeDMode();
             double step = e.getDeltaY() > 0 ? 15.0 : -15.0;
-
-            // If actively dragging a node in MOVE mode, scroll pushes/pulls it along
-            // depth
-            if (is3D && mode == EditMode.MOVE && movingComponent != null) {
-                Point3D worldDelta = cameraPivot.localToParent(new Point3D(0, 0, step)).subtract(
-                        cameraPivot.getTranslateX(), cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
-                var mcOpts = movingComponent.getOptions();
-                mcOpts.setLocked(false);
-                mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
-                movingComponent.updateLocation();
-                mcOpts.setLocked(true);
-                e.consume();
-                return;
-            }
 
             // If Shift + Scroll in 3D mode with selected musicians, nudge all selected
             // nodes along depth
@@ -758,19 +750,14 @@ public class AgentPanel extends Pane {
         }
 
         private void leftMouseButtonPressed(MouseEvent e) {
-            if (!e.isShiftDown() && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()) {
-                leftMousePressedSingleSelectionMode(e);
+            if (e.isAltDown()) {
+                return;
             }
-        }
 
-        private void leftMousePressedSingleSelectionMode(MouseEvent e) {
-            var clickPoint = new Point2D(e.getX(), e.getY());
             var mc = findMusicianAt(e);
-            if (mc != null) {
-                mc.setSelected(false);
-                switch (mode) {
-                case CONNECT -> {
-                    if (source != null) {
+            if (e.isShiftDown()) {
+                if (mc != null) {
+                    if (source != null && source != mc) {
                         source.setSelected(false);
                     }
                     source = mc;
@@ -779,22 +766,22 @@ public class AgentPanel extends Pane {
                     startSelection = projectToOverlay(mc);
                     setCursor(Cursor.CROSSHAIR);
                 }
-                case MOVE -> {
-                    mc.setSelected(true);
-                    movingComponent = mc;
-                    moveStartPos = mc.getOptions().getPosition();
-                    moveStartLocked = mc.getOptions().isLocked();
-                    setCursor(Cursor.MOVE);
-                }
-                default -> {
-                    // do nothing
-                }
-                }
-                notifyListenersOfSelection();
-            } else {
-                deselectAllMusicians();
-                dragStart = clickPoint;
+                return;
             }
+
+            if (mc != null) {
+                pressedComponent = mc;
+                setCursor(Cursor.MOVE);
+                return;
+            }
+
+            if (e.isControlDown() || e.isMetaDown()) {
+                return;
+            }
+
+            isSelecting = true;
+            dragStart = new Point2D(e.getX(), e.getY());
+            dragEnd = null;
         }
 
         /**
@@ -824,19 +811,56 @@ public class AgentPanel extends Pane {
             }
             if (e.getButton() == MouseButton.PRIMARY) {
                 leftMouseButtonReleased(e);
+            } else {
+                resetInteraction();
             }
         }
 
         private void leftMouseButtonReleased(MouseEvent e) {
-            if (dragStart != null && dragEnd != null) {
-                var rectangle = makeSelectionRectangle(dragStart, dragEnd);
-                var selectedComponents = getComponentsInRectangle(rectangle);
+            if (ignoreLeftAction) {
+                resetInteraction();
+                return;
+            }
+
+            if (isConnecting) {
+                handleMusicianConnection(findMusicianAt(e));
+                resetInteraction();
+                return;
+            }
+
+            if (isSelecting) {
+                if (dragStart != null && dragEnd != null) {
+                    var rectangle = makeSelectionRectangle(dragStart, dragEnd);
+                    var selectedComponents = getComponentsInRectangle(rectangle);
+                    deselectAllMusicians();
+                    handleMultipleSelection(selectedComponents);
+                } else {
+                    deselectAllMusicians();
+                }
                 dragStart = null;
                 dragEnd = null;
-                handleMultipleSelection(selectedComponents);
-            } else {
-                leftMouseButtonReleasedSingleSelection(e);
+                isSelecting = false;
+                resetInteraction();
+                return;
             }
+
+            if (isMoving) {
+                finishMove();
+                resetInteraction();
+                return;
+            }
+
+            var mc = findMusicianAt(e);
+            if (mc != null) {
+                if (e.isControlDown() || e.isMetaDown()) {
+                    mc.setSelected(!mc.isSelected());
+                } else {
+                    deselectAll();
+                    mc.setSelected(true);
+                }
+                notifyListenersOfSelection();
+            }
+            resetInteraction();
         }
 
         private void handleMultipleSelection(List<MusicianComponent> currentlySelectedMusicians) {
@@ -844,46 +868,111 @@ public class AgentPanel extends Pane {
             notifyListenersOfSelection();
         }
 
-        private void leftMouseButtonReleasedSingleSelection(MouseEvent e) {
-            var mc = findMusicianAt(e);
-            switch (mode) {
-            case EditMode m when m == EditMode.ADD && mc == null -> handleAdd(e);
-            case CONNECT -> handleMusicianConnection(mc);
-            case MOVE -> handleMusicianMove();
-            case SELECT -> {
-                if (!e.isControlDown()) {
-                    deselectAll();
-                }
-                if (mc != null) {
-                    mc.setSelected(true);
-                    notifyListenersOfSelection();
+        private void prepareMove() {
+            if (isMoving) {
+                return;
+            }
+            isMoving = true;
+
+            if (pressedComponent != null && !pressedComponent.isSelected()) {
+                musicianComponents.values().forEach(mc -> mc.setSelected(false));
+                pressedComponent.setSelected(true);
+            }
+
+            for (MusicianComponent mc : musicianComponents.values()) {
+                if (mc.isSelected()) {
+                    var options = mc.getOptions();
+                    moveSnapshots.put(mc, new MoveSnapshot(options.getPosition(), options.isLocked()));
+                    mc.setLocked(true);
                 }
             }
-            default -> {
-                // do nothing
+            notifyListenersOfSelection();
+        }
+
+        private void moveSelectedMusicians(double dx, double dy, boolean moveAlongDepth) {
+            if (moveSnapshots.isEmpty()) {
+                return;
             }
+
+            MusicianComponent reference = moveSnapshots.keySet().iterator().next();
+            double h = backgroundCanvas.getHeight();
+            double fovRad = Math.toRadians(camera.getFieldOfView());
+            double focalLength = (h > 0) ? (h / 2.0) / Math.tan(fovRad / 2.0) : Math.abs(camera.getTranslateZ());
+            Point3D nodeInCam = camera.sceneToLocal(worldRoot.localToScene(reference.getCenter()));
+            double distanceScale = (nodeInCam != null && nodeInCam.getZ() > camera.getNearClip())
+                    ? (nodeInCam.getZ() / focalLength)
+                    : (Math.abs(camera.getTranslateZ()) / DEFAULT_CAMERA_Z);
+
+            Point3D camOrigin = worldRoot.sceneToLocal(camera.localToScene(Point3D.ZERO));
+            Point3D camRight = worldRoot.sceneToLocal(camera.localToScene(1, 0, 0)).subtract(camOrigin).normalize();
+            Point3D camDown = worldRoot.sceneToLocal(camera.localToScene(0, 1, 0)).subtract(camOrigin).normalize();
+            Point3D camFwd = worldRoot.sceneToLocal(camera.localToScene(0, 0, 1)).subtract(camOrigin).normalize();
+
+            boolean depthMove = moveAlongDepth && Options.getInstance().getUiOptions().isThreeDMode();
+            Point3D worldDelta = depthMove ? camFwd.multiply(-dy * distanceScale)
+                    : camRight.multiply(dx * distanceScale).add(camDown.multiply(dy * distanceScale));
+
+            for (var entry : moveSnapshots.entrySet()) {
+                var mc = entry.getKey();
+                var options = mc.getOptions();
+                options.setPosition(options.getPosition().add(worldDelta));
+                mc.updateLocation();
             }
         }
 
-        private void handleMusicianMove() {
-            if (movingComponent != null) {
-                int id = movingComponent.getMusician().getId();
-                Point3D endPos = movingComponent.getOptions().getPosition();
+        private void finishMove() {
+            List<Command> undoCommands = new ArrayList<>();
+            boolean moved = false;
 
-                movingComponent.getOptions().setLocked(true);
-                movingComponent.setSelected(false);
-                notifyListenersOfSelection();
-                setCursor(Cursor.DEFAULT);
+            for (var entry : moveSnapshots.entrySet()) {
+                var mc = entry.getKey();
+                var snapshot = entry.getValue();
+                var options = mc.getOptions();
+                Point3D endPos = options.getPosition();
+                options.setLocked(true);
 
-                if (moveStartPos != null && !moveStartPos.equals(endPos)) {
-                    Point3D capturedStart = moveStartPos;
-                    boolean capturedLocked = moveStartLocked;
-                    CommandCaretaker.pushStack(new Memento(new MoveMusicianCommand(id, endPos, true),
-                            List.of(new MoveMusicianCommand(id, capturedStart, capturedLocked))));
+                if (!snapshot.position().equals(endPos)) {
+                    moved = true;
+                    undoCommands.add(
+                            new MoveMusicianCommand(mc.getMusician().getId(), snapshot.position(), snapshot.locked()));
                 }
             }
-            movingComponent = null;
-            moveStartPos = null;
+
+            if (moved) {
+                List<Command> redoCommands = new ArrayList<>();
+                for (var entry : moveSnapshots.entrySet()) {
+                    var mc = entry.getKey();
+                    var snapshot = entry.getValue();
+                    var options = mc.getOptions();
+                    if (!snapshot.position().equals(options.getPosition())) {
+                        redoCommands
+                                .add(new MoveMusicianCommand(mc.getMusician().getId(), options.getPosition(), true));
+                    }
+                }
+                Command redoCommand = _ -> {
+                    for (var command : redoCommands) {
+                        command.execute(true);
+                    }
+                };
+                CommandCaretaker.pushStack(new Memento(redoCommand, undoCommands));
+            }
+            moveSnapshots.clear();
+            setCursor(Cursor.DEFAULT);
+        }
+
+        private void resetInteraction() {
+            isOrbiting = false;
+            isPanning = false;
+            isSelecting = false;
+            isMoving = false;
+            isConnecting = false;
+            source = null;
+            startSelection = null;
+            endSelection = null;
+            ignoreLeftAction = false;
+            pressedComponent = null;
+            moveSnapshots.clear();
+            setCursor(Cursor.DEFAULT);
         }
 
         private void handleMusicianConnection(MusicianComponent target) {
@@ -896,7 +985,7 @@ public class AgentPanel extends Pane {
                 startSelection = null;
                 endSelection = null;
                 AgentPanel.this.setCursor(Cursor.DEFAULT);
-            } else if (target == null) {
+            } else {
                 isConnecting = false;
                 if (source != null) {
                     source.setSelected(false);
@@ -906,13 +995,6 @@ public class AgentPanel extends Pane {
                 endSelection = null;
                 AgentPanel.this.setCursor(Cursor.DEFAULT);
             }
-        }
-
-        private void handleAdd(MouseEvent e) {
-            double dx = e.getX() - (getWidth() / 2.0);
-            double dy = e.getY() - (getHeight() / 2.0);
-            Point3D worldPos = cameraPivot.localToParent(dx, dy, 0);
-            new AddSingleMusicianCommand(worldPos).execute();
         }
 
         void mouseDragged(MouseEvent e) {
@@ -927,55 +1009,43 @@ public class AgentPanel extends Pane {
             }
 
             if (isPanning) {
-                // Pan cameraPivot opposite to drag direction, scaled by zoom distance
-                double distanceScale = Math.abs(camera.getTranslateZ()) / 950.0;
-                Point3D localPan = new Point3D(-dx * distanceScale, -dy * distanceScale, 0);
-                Point3D worldPan = cameraPivot.localToParent(localPan).subtract(cameraPivot.getTranslateX(),
-                        cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
-                cameraPivot.setTranslateX(Math.clamp(cameraPivot.getTranslateX() + worldPan.getX(), -800, 800));
-                cameraPivot.setTranslateY(Math.clamp(cameraPivot.getTranslateY() + worldPan.getY(), -800, 800));
-                cameraPivot.setTranslateZ(Math.clamp(cameraPivot.getTranslateZ() + worldPan.getZ(), -800, 800));
+                boolean is3D = Options.getInstance().getUiOptions().isThreeDMode();
+                if (is3D) {
+                    double distanceScale = Math.abs(camera.getTranslateZ()) / 950.0;
+                    Point3D localPan = new Point3D(-dx * distanceScale, -dy * distanceScale, 0);
+                    Point3D worldPan = cameraPivot.localToParent(localPan).subtract(cameraPivot.getTranslateX(),
+                            cameraPivot.getTranslateY(), cameraPivot.getTranslateZ());
+                    cameraPivot.setTranslateX(Math.clamp(cameraPivot.getTranslateX() + worldPan.getX(), -800, 800));
+                    cameraPivot.setTranslateY(Math.clamp(cameraPivot.getTranslateY() + worldPan.getY(), -800, 800));
+                    cameraPivot.setTranslateZ(Math.clamp(cameraPivot.getTranslateZ() + worldPan.getZ(), -800, 800));
+                } else {
+                    cameraPivot.setTranslateX(Math.clamp(cameraPivot.getTranslateX() - dx, -800, 800));
+                    cameraPivot.setTranslateY(Math.clamp(cameraPivot.getTranslateY() - dy, -800, 800));
+                }
                 return;
             }
 
-            if (mode == EditMode.CONNECT && isConnecting) {
+            if (isConnecting) {
                 if (source != null) {
                     startSelection = projectToOverlay(source);
                 }
                 endSelection = new Point2D(e.getX(), e.getY());
-            } else if (mode == EditMode.MOVE && e.isPrimaryButtonDown() && movingComponent != null) {
-                var mcOpts = movingComponent.getOptions();
-                mcOpts.setLocked(false);
+                return;
+            }
 
-                // Exact perspective pixel-to-world scale at the musician's actual depth
-                double h = backgroundCanvas.getHeight();
-                double fovRad = Math.toRadians(camera.getFieldOfView());
-                double focalLength = (h > 0) ? (h / 2.0) / Math.tan(fovRad / 2.0) : Math.abs(camera.getTranslateZ());
-                Point3D nodeInCam = camera.sceneToLocal(worldRoot.localToScene(movingComponent.getCenter()));
-                double distanceScale = (nodeInCam != null && nodeInCam.getZ() > camera.getNearClip())
-                        ? (nodeInCam.getZ() / focalLength)
-                        : (Math.abs(camera.getTranslateZ()) / DEFAULT_CAMERA_Z);
+            if (pressedComponent != null) {
+                prepareMove();
+                moveSelectedMusicians(dx, dy, e.isControlDown() || e.isMetaDown());
+                return;
+            }
 
-                // True camera-aligned basis vectors in worldRoot space
-                Point3D camOrigin = worldRoot.sceneToLocal(camera.localToScene(Point3D.ZERO));
-                Point3D camRight = worldRoot.sceneToLocal(camera.localToScene(1, 0, 0)).subtract(camOrigin).normalize();
-                Point3D camDown = worldRoot.sceneToLocal(camera.localToScene(0, 1, 0)).subtract(camOrigin).normalize();
-                Point3D camFwd = worldRoot.sceneToLocal(camera.localToScene(0, 0, 1)).subtract(camOrigin).normalize();
-
-                boolean moveAlongDepth = Options.getInstance().getUiOptions().isThreeDMode() && e.isShiftDown();
-                Point3D worldDelta = moveAlongDepth ? camFwd.multiply(-dy * distanceScale)
-                        : camRight.multiply(dx * distanceScale).add(camDown.multiply(dy * distanceScale));
-
-                mcOpts.setPosition(mcOpts.getPosition().add(worldDelta));
-                movingComponent.updateLocation();
-                mcOpts.setLocked(true);
-            } else if (mode == EditMode.SELECT) {
+            if (isSelecting) {
                 dragEnd = new Point2D(e.getX(), e.getY());
             }
         }
 
         void mouseMoved(MouseEvent e) {
-            if (mode == EditMode.CONNECT && isConnecting) {
+            if (isConnecting) {
                 if (source != null) {
                     startSelection = projectToOverlay(source);
                 }
@@ -1047,16 +1117,11 @@ public class AgentPanel extends Pane {
         }
     }
 
-    private void removeEdgeInternal(Edge edge) {
-        edges.remove(edge);
-        edgeLayer.getChildren().remove(edge.group);
-    }
-
     /**
      * 3D Edge composed of a Cylinder shaft and a custom Cone arrowhead.
      */
     static class Edge {
-        private static final int SEGMENTS = 8;
+        private static final int NUM_SEGMENTS = 8;
         private static final double SHAFT_RADIUS = 1.2;
         private static final double ARROW_HEIGHT = 11.0;
 
@@ -1065,7 +1130,7 @@ public class AgentPanel extends Pane {
         double idealLength;
 
         final Group group = new Group();
-        private final Cylinder[] segments = new Cylinder[SEGMENTS];
+        private final Cylinder[] segments = new Cylinder[NUM_SEGMENTS];
         private final MeshView arrowHead;
         private final PhongMaterial material = new PhongMaterial();
 
@@ -1074,7 +1139,7 @@ public class AgentPanel extends Pane {
             this.target = target;
             this.idealLength = idealLength;
 
-            for (int i = 0; i < SEGMENTS; i++) {
+            for (int i = 0; i < NUM_SEGMENTS; i++) {
                 Cylinder seg = new Cylinder(SHAFT_RADIUS, 10.0);
                 seg.setMaterial(material);
                 segments[i] = seg;
@@ -1132,8 +1197,8 @@ public class AgentPanel extends Pane {
             Point3D curveEnd = tipPos.subtract(endTangent.multiply(ARROW_HEIGHT * 0.85));
 
             Point3D prevPt = start;
-            for (int i = 1; i <= SEGMENTS; i++) {
-                double t = (double) i / SEGMENTS;
+            for (int i = 1; i <= NUM_SEGMENTS; i++) {
+                double t = (double) i / NUM_SEGMENTS;
                 Point3D currPt = evalQuadraticBezier(start, control, curveEnd, t);
 
                 Point3D segDiff = currPt.subtract(prevPt);
@@ -1213,8 +1278,6 @@ public class AgentPanel extends Pane {
         return new BoundingBox(x, y, width, height);
     }
 
-    void setEditMode(EditMode mode) { this.mode = mode; }
-
     void delete(List<MusicianComponent> selectedMusicianComponents) {
         for (var mc : selectedMusicianComponents) {
             var id = mc.getMusician().getId();
@@ -1241,10 +1304,6 @@ public class AgentPanel extends Pane {
         drawOverlayHUD();
     }
 
-    enum EditMode {
-        ADD, CONNECT, MOVE, SELECT;
-    }
-
     void selectAll() {
         musicianComponents.values().forEach(mc -> mc.setSelected(true));
         notifyListenersOfSelection();
@@ -1259,6 +1318,7 @@ public class AgentPanel extends Pane {
         selectedMusicians.setAll(selected);
     }
 
+    @SuppressWarnings("java:S4968")
     void selectAgentsById(List<? extends Integer> selectedMusicianIds) {
         Platform.runLater(() -> {
             isSyncingSelection = true;
@@ -1835,6 +1895,11 @@ public class AgentPanel extends Pane {
             calcEdges();
             drawOverlayHUD();
         }
+
+        private void removeEdgeInternal(Edge edge) {
+            edges.remove(edge);
+            edgeLayer.getChildren().remove(edge.group);
+        }
     }
 
     class AddEdgeCommand implements Command {
@@ -2195,6 +2260,7 @@ public class AgentPanel extends Pane {
     /**
      * @return {@link ObservableList} of selected musicians
      */
+    @SuppressWarnings("java:S4275")
     public ObservableList<Musician> getSelectedMusicians() { return readOnlySelectedMusicians; }
 
     /**

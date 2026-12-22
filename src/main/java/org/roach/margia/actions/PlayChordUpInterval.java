@@ -9,9 +9,7 @@ import org.roach.margia.model.MusicianMessage;
  * 
  * @param musician {@link Musician} that will play the chord
  * @param message  message to transform
- * @param interval interval by which to go up, relative to the scale. An
- *                 interval of 1 means no change. An interval of 2 is a "second"
- *                 away as determined by the key.
+ * @param interval number of scale steps to transpose up; zero leaves the chord unchanged
  */
 public record PlayChordUpInterval(Musician musician, MusicianMessage message, int interval) implements MusicalAction {
 
@@ -20,7 +18,11 @@ public record PlayChordUpInterval(Musician musician, MusicianMessage message, in
         if (message instanceof Chord chord) {
             if (Musician.REST.equals(chord))
                 return;
-            var newNotes = chord.getNotes().stream().map(note -> musician.getKey().up(note, interval)).toList();
+            if (interval == 0) {
+                musician.playChord(chord);
+                return;
+            }
+            var newNotes = chord.getNotes().stream().map(note -> musician.getKey().up(note, interval + 1)).toList();
             musician.playChord(chord.withNotes(newNotes));
         }
     }

@@ -56,6 +56,9 @@ public class PlaySpecificChordsRule extends AbstractMusicianRule {
         public List<Function<MusicianMessage, List<MusicalAction>>> actions() {
             var chordsToPlay = getChordsToPlay();
             return List.of(_ -> {
+                if (getRestsBetweenChordStrings() > 0 && !musician.canPlayChord()) {
+                    return Collections.emptyList();
+                }
                 notesPlayed++;
                 if (notesPlayed > chordsToPlay.size())
                     return Collections.emptyList();
@@ -90,9 +93,26 @@ public class PlaySpecificChordsRule extends AbstractMusicianRule {
         }
 
         private List<Chord> getChordsToPlay() {
-            return Chord.listFromString((String) musician.getOptions().getRuleOptions()
-                    .getRuleSpecificOptionOrDefault(CHORDS_TO_PLAY, List.of(Chord.REST)));
+            Object configuredChords = musician.getOptions().getRuleOptions()
+                    .getRuleSpecificOptionOrDefault(CHORDS_TO_PLAY, List.of(Chord.REST));
+            if (configuredChords instanceof List<?> values) {
+                List<Chord> chords = new ArrayList<>();
+                for (Object value : values) {
+                    switch (value) {
+                    case Chord chord -> chords.add(chord);
+                    case String chordString -> chords.add(Chord.fromString(chordString));
+                    default ->
+                        throw new IllegalArgumentException("Invalid chord entry in " + CHORDS_TO_PLAY + ": " + value);
+                    }
+                }
+                return List.copyOf(chords);
+            }
+            if (configuredChords instanceof String chordList) {
+                return Chord.listFromString(chordList);
+            }
+            throw new IllegalArgumentException("Invalid value for " + CHORDS_TO_PLAY + ": " + configuredChords);
         }
+
     }
 
     private class RestingState implements MusicianState {

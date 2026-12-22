@@ -25,12 +25,14 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     private static final Map<String, ActionSpec> ACTION_SPECS = Map.ofEntries(
             Map.entry("PLAY_CHORD", new ActionSpec((m, _) -> c -> List.of(new PlayChord(m, c)))),
             Map.entry("PLAY_CHORD_UP_INTERVAL", new ActionSpec(
-                    List.of(new ActionParamSpec("interval", "5", "Semitones to transpose up (or $prop)")), (m, p) -> {
+                    List.of(new ActionParamSpec("interval", "5",
+                            "Scale steps to transpose up; 0 repeats the chord (or $prop)")), (m, p) -> {
                         int interval = p.requireInt("interval");
                         return c -> List.of(new PlayChordUpInterval(m, c, interval));
                     })),
             Map.entry("PLAY_CHORD_DOWN_INTERVAL", new ActionSpec(
-                    List.of(new ActionParamSpec("interval", "5", "Semitones to transpose down (or $prop)")), (m, p) -> {
+                    List.of(new ActionParamSpec("interval", "5",
+                            "Scale steps to transpose down; 0 repeats the chord (or $prop)")), (m, p) -> {
                         int interval = p.requireInt("interval");
                         return c -> List.of(new PlayChordDownInterval(m, c, interval));
                     })),
@@ -124,6 +126,12 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     public RuleDefinition getDefinition() { return definition; }
 
     @Override
+    public void ruleOptionsChanged() {
+        actionsToTake.clear();
+        initActionsAfterMusicianAssigned();
+    }
+
+    @Override
     public void initActionsAfterMusicianAssigned() {
         Map<String, Object> resolvedProps = resolveRuleProperties();
         Map<String, MusicianState> states = new LinkedHashMap<>();
@@ -141,7 +149,7 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
     }
 
     private Map<String, Object> resolveRuleProperties() {
-        RuleOptions ruleOptions = Options.getInstance().getMusicians().get(musician.getId()).getRuleOptions();
+        RuleOptions ruleOptions = musician.getOptions().getRuleOptions();
         Map<String, Object> resolvedProps = new LinkedHashMap<>();
         for (RulePropertyDescriptor desc : descriptors) {
             Object rawVal = ruleOptions.getRuleSpecificOptionOrDefault(desc.key(), desc.defaultValue());
@@ -170,8 +178,8 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
         ParamResolver resolver = new ParamResolver(Map.of(), props, "state '" + stateName + "'");
         MusicianState created = switch (def) {
         case StateDef.AlwaysTransition _ -> new AlwaysTransitionState(stateName);
-        case StateDef.DelayedTransition d ->
-            new DelayedTransitionState(stateName, resolver.resolveInt(d.delay(), "delay"));
+        case StateDef.DelayedTransition d -> new DelayedTransitionState(stateName,
+                resolver.resolveInt(d.delay(), "delay"), d.onlyCountReceivedChords());
         case StateDef.PseudoRandom p -> new PseudoRandomState(stateName, resolver.resolveInt(p.maxRoll(), "maxRoll"));
         case StateDef.DieRolling dr -> new DieRollingState(stateName, resolver.resolveString(dr.dice(), "dice"));
         case StateDef.NeverTransition _ -> new NeverTransitionState(stateName);
