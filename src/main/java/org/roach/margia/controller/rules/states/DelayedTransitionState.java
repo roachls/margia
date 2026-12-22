@@ -32,7 +32,8 @@ public class DelayedTransitionState extends AbstractMusicianState<DelayedTransit
     /**
      * @param name                    name of state
      * @param startValue              value to start at
-     * @param onlyCountReceivedChords whether the delay advances only on received chords
+     * @param onlyCountReceivedChords whether the delay advances only on received
+     *                                chords
      */
     public DelayedTransitionState(final String name, final int startValue, boolean onlyCountReceivedChords) {
         super(name);
@@ -40,6 +41,13 @@ public class DelayedTransitionState extends AbstractMusicianState<DelayedTransit
         this.onlyCountReceivedChords = onlyCountReceivedChords;
     }
 
+    /**
+     * Create a new {@link DelayedTransitionState} with
+     * {@code onlyCountReceivedChords} set to true
+     * 
+     * @param name       name of state
+     * @param startValue value to start at
+     */
     public DelayedTransitionState(final String name, final int startValue) {
         this(name, startValue, true);
     }

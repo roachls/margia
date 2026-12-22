@@ -22,18 +22,29 @@ public class StateParametersDialog extends Dialog<StateParametersDialog.Paramete
     private static final String TICK_MODULO = "TICK_MODULO";
     private static final String CHORDS_PLAYED_GTE = "CHORDS_PLAYED_GTE";
 
+    public sealed interface Parameters permits ValueParameters, DelayedTransitionParameters {
+        /**
+         * @return the current value
+         */
+        String value();
+    }
+
     /**
-     * Parameters record
-     * 
-     * @param value
-     * @param onlyCountReceivedChords
+     * @param value the current value
      */
-    public record Parameters(String value, boolean onlyCountReceivedChords) {
+    public record ValueParameters(String value) implements Parameters {
+    }
+
+    /**
+     * @param value                   the current value
+     * @param onlyCountReceivedChords whether to only count received chords towards
+     *                                a state transition
+     */
+    public record DelayedTransitionParameters(String value, boolean onlyCountReceivedChords) implements Parameters {
     }
 
     private static final String BOLD_STYLE = "-fx-font-weight: bold;";
-    private static final List<String> SUPPORTED_CONDITIONS = List.of(CHORDS_PLAYED_GTE,
-            TICK_MODULO, "IS_MUTED",
+    private static final List<String> SUPPORTED_CONDITIONS = List.of(CHORDS_PLAYED_GTE, TICK_MODULO, "IS_MUTED",
             "HAS_LAST_CHORD", "QUEUE_EMPTY");
     private static final Set<String> THRESHOLD_CONDITIONS = Set.of(CHORDS_PLAYED_GTE, TICK_MODULO);
 
@@ -41,12 +52,11 @@ public class StateParametersDialog extends Dialog<StateParametersDialog.Paramete
      * @param owner
      * @param stateName
      * @param stateType
-     * @param currentValue
-     * @param onlyCountReceivedChords 
+     * @param currentParameters
      * @param availablePropertyKeys
      */
-    public StateParametersDialog(Window owner, String stateName, String stateType, String currentValue,
-            boolean onlyCountReceivedChords, List<String> availablePropertyKeys) {
+    public StateParametersDialog(Window owner, String stateName, String stateType, Parameters currentParameters,
+            List<String> availablePropertyKeys) {
         initOwner(owner);
         setTitle("Configure Parameters — State '" + stateName + "' (" + stateType + ")");
         setResizable(true);
@@ -56,12 +66,16 @@ public class StateParametersDialog extends Dialog<StateParametersDialog.Paramete
         grid.setVgap(10);
         grid.setPadding(new Insets(12));
 
-        String initial = currentValue != null ? currentValue.trim() : "";
-        CheckBox countReceivedChordsCheckBox = DELAYED_TRANSITION.equals(stateType)
-                ? new CheckBox("Only count received chords")
+        String initial = currentParameters != null && currentParameters.value() != null
+                ? currentParameters.value().trim()
+                : "";
+        DelayedTransitionParameters delayedParameters = currentParameters instanceof DelayedTransitionParameters delayed
+                ? delayed
                 : null;
-        if (countReceivedChordsCheckBox != null) {
-            countReceivedChordsCheckBox.setSelected(onlyCountReceivedChords);
+        CheckBox countReceivedChordsCheckBox = delayedParameters != null ? new CheckBox("Only count received chords")
+                : null;
+        if (delayedParameters != null) {
+            countReceivedChordsCheckBox.setSelected(delayedParameters.onlyCountReceivedChords());
         }
 
         if ("CONDITIONAL".equals(stateType)) {
@@ -113,9 +127,9 @@ public class StateParametersDialog extends Dialog<StateParametersDialog.Paramete
                 String cond = condCombo.getValue();
                 if (THRESHOLD_CONDITIONS.contains(cond)) {
                     String thresh = threshField.getText().trim();
-                    return new Parameters(cond + ":" + (thresh.isEmpty() ? "0" : thresh), true);
+                    return new ValueParameters(cond + ":" + (thresh.isEmpty() ? "0" : thresh));
                 }
-                return new Parameters(cond + ":0", true);
+                return new ValueParameters(cond + ":0");
             });
         } else {
             String fieldLabel = switch (stateType) {
@@ -158,11 +172,15 @@ public class StateParametersDialog extends Dialog<StateParametersDialog.Paramete
             }
             addPropertyHint(grid, propertyHintRow, availablePropertyKeys);
 
-            setResultConverter(
-                    btn -> btn == ButtonType.OK
-                            ? new Parameters(valueField.getText().trim(),
-                                    countReceivedChordsCheckBox == null || countReceivedChordsCheckBox.isSelected())
-                            : null);
+            setResultConverter(btn -> {
+                if (btn != ButtonType.OK) {
+                    return null;
+                }
+                String value = valueField.getText().trim();
+                return countReceivedChordsCheckBox != null
+                        ? new DelayedTransitionParameters(value, countReceivedChordsCheckBox.isSelected())
+                        : new ValueParameters(value);
+            });
         }
 
         VBox root = new VBox(8, grid);
