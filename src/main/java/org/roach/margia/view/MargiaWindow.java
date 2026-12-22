@@ -853,6 +853,7 @@ public class MargiaWindow extends Stage {
         try (var is = Files.newInputStream(Options.getInstance().getFilename())) {
             Options.getInstance().load(is);
             Options.getInstance().setSaveDir(fileLocation.getParent());
+            Transport.instance().reset();
             registerListeners();
             optionsWindow.updateOptions();
             Key.initFromOptions();
