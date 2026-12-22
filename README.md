@@ -10,6 +10,9 @@ Intelligent agents with limited intelligence that play music through MIDI and sh
 
 [![MARGIA Introduction and Tutorial](https://img.youtube.com/vi/Jy6h42OUiec/0.jpg)](https://youtu.be/Jy6h42OUiec "MARGIA Introduction and Tutorial")
 
+>[!NOTE]
+>Note that as of v2.3, the above tutorial is outdated. There are no longer 4 different mouse modes that you have to select from the toolbar. Instead, the modes have been consolidated. See Mouse controls below for more information.
+
 ## About MARGIA
 
 MARGIA takes the ideas of swarming algorithms such as Conway's Game of Life and others, and applies them to music. A run of MARGIA consists of any number of agents or "musicians". Each Musician may be connected to other Musicians around them. An arrow between two Musicians indicates that one can "hear" the other.
@@ -209,3 +212,17 @@ If using Windows internal MIDI, stop. To use with the Reason DAW, continue:
 - Lines will glow in the color of the note emitted by the Musician.
 - Each Musician will emit "ripples" when it triggers a MIDI note (if animateBackground is enabled)
 - Open **Edit -> Rule Editor...** (or click **Rules...** on the toolbar) to visually design, graph, import/export, and live-reload custom YAML Musician rules.
+
+#### Mouse controls
+
+MARGIA uses one unified mouse interaction mode; there are no separate Add, Select, Move, or Connect mode buttons.
+
+- **Left-click** a Musician to select it, or **Control/Command + left-click** to add or remove it from the selection.
+- **Left-click empty area** to deselect all Musicians.
+- **Left-drag empty area** to draw a selection box; the box replaces the existing selection.
+- **Left-drag a Musician** to move it. If the Musician is not selected, dragging it replaces the selection with that Musician. A selected Musician's drag moves all selected Musicians together.
+- **Shift + left-drag** from one Musician to another to toggle the directed connection between them.
+- **Middle-drag** or **Control/Command + left-drag in empty area** to pan the view in 2D or 3D.
+- **Right-drag** or **Alt + left-drag** to rotate the view in 3D mode. These actions have no effect in 2D mode.
+- While moving in 3D, a normal drag moves Musicians left/right and up/down from the camera's perspective. **Control/Command + drag** moves them toward or away from the camera.
+- Musicians lock when a move starts and remain locked after being moved. This prevents gravity, wind, and other forces from affecting them while or after the move.

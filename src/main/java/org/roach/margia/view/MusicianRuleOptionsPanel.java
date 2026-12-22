@@ -264,7 +264,7 @@ public class MusicianRuleOptionsPanel extends VBox {
         });
         return textField;
     }
-    
+
     private Button buildChordSequenceButton(ChordListProperty prop, Object currentVal) {
         List<Chord> initialChords;
         String invalidValue = null;
@@ -305,12 +305,10 @@ public class MusicianRuleOptionsPanel extends VBox {
         if (value instanceof List<?> values) {
             List<Chord> chords = new ArrayList<>();
             for (Object item : values) {
-                if (item instanceof Chord chord) {
-                    chords.add(chord);
-                } else if (item instanceof String chordString) {
-                    chords.add(Chord.fromString(chordString));
-                } else {
-                    throw new IllegalArgumentException("Expected a list of chords");
+                switch (item) {
+                case Chord chord -> chords.add(chord);
+                case String chordString -> chords.add(Chord.fromString(chordString));
+                default -> throw new IllegalArgumentException("Expected a list of chords");
                 }
             }
             return List.copyOf(chords);

@@ -46,28 +46,6 @@ public class PlaySpecificChordsRule extends AbstractMusicianRule {
                 .intValue();
     }
 
-    private List<Chord> getChordsToPlay() {
-        Object configuredChords = musician.getOptions().getRuleOptions()
-                .getRuleSpecificOptionOrDefault(CHORDS_TO_PLAY, List.of(Chord.REST));
-        if (configuredChords instanceof List<?> values) {
-            List<Chord> chords = new ArrayList<>();
-            for (Object value : values) {
-                if (value instanceof Chord chord) {
-                    chords.add(chord);
-                } else if (value instanceof String chordString) {
-                    chords.add(Chord.fromString(chordString));
-                } else {
-                    throw new IllegalArgumentException("Invalid chord entry in " + CHORDS_TO_PLAY + ": " + value);
-                }
-            }
-            return List.copyOf(chords);
-        }
-        if (configuredChords instanceof String chordList) {
-            return Chord.listFromString(chordList);
-        }
-        throw new IllegalArgumentException("Invalid value for " + CHORDS_TO_PLAY + ": " + configuredChords);
-    }
-
     private class PlayingState implements MusicianState {
         @Override
         public String name() {
@@ -113,6 +91,28 @@ public class PlaySpecificChordsRule extends AbstractMusicianRule {
             }
             return this;
         }
+
+        private List<Chord> getChordsToPlay() {
+            Object configuredChords = musician.getOptions().getRuleOptions()
+                    .getRuleSpecificOptionOrDefault(CHORDS_TO_PLAY, List.of(Chord.REST));
+            if (configuredChords instanceof List<?> values) {
+                List<Chord> chords = new ArrayList<>();
+                for (Object value : values) {
+                    switch (value) {
+                    case Chord chord -> chords.add(chord);
+                    case String chordString -> chords.add(Chord.fromString(chordString));
+                    default ->
+                        throw new IllegalArgumentException("Invalid chord entry in " + CHORDS_TO_PLAY + ": " + value);
+                    }
+                }
+                return List.copyOf(chords);
+            }
+            if (configuredChords instanceof String chordList) {
+                return Chord.listFromString(chordList);
+            }
+            throw new IllegalArgumentException("Invalid value for " + CHORDS_TO_PLAY + ": " + configuredChords);
+        }
+
     }
 
     private class RestingState implements MusicianState {
