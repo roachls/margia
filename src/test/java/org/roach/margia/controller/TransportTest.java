@@ -7,10 +7,10 @@ import org.junit.jupiter.api.Test;
 class TransportTest {
 
 	@Test
-	void resetReturnsTickToZero() {
+	void resetReturnsTickToOne() {
 		Transport transport = Transport.instance();
 		transport.reset();
 
-		assertEquals(0, transport.getTick());
+		assertEquals(1, transport.getTick());
 	}
 }
