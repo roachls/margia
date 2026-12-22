@@ -127,12 +127,19 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     }
 
     /**
+     * @return true if the current tick allows another chord to play
+     */
+    public boolean canPlayChord() {
+        return currentTick >= nextPlayableTick;
+    }
+
+    /**
      * @param chord the {@link Chord} to play
      */
     public void playChord(Chord chord) {
         if (chord == null || chord.equals(Chord.REST))
             return;
-        if (currentTick < nextPlayableTick) {
+        if (!canPlayChord()) {
             logger.atDebug().setMessage("{}: skipping chord on tick {}; next chord allowed on tick {}")
                     .addArgument(id).addArgument(currentTick).addArgument(nextPlayableTick).log();
             return;
