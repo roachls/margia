@@ -855,7 +855,7 @@ public class AgentPanel extends Pane {
                     deselectAll();
                 }
                 if (mc != null) {
-                    mc.setSelected(true);
+                    mc.setSelected(!e.isControlDown() || !mc.isSelected());
                     notifyListenersOfSelection();
                 }
             }

@@ -13,6 +13,7 @@ import org.roach.margia.controller.rules.storage.RuleDefinition;
 import org.roach.margia.controller.rules.storage.RuleDefinition.*;
 import org.roach.margia.controller.rules.storage.RuleRepository;
 import org.roach.margia.controller.rules.storage.RuleRepositoryTest;
+import org.roach.margia.model.Chord;
 import org.roach.margia.model.MusicianOptions;
 import org.roach.margia.model.RuleOptions;
 import org.roach.margia.storage.Options;
@@ -104,6 +105,111 @@ class DataDrivenMusicianRuleTest {
         } finally {
             Options.getInstance().getMusicians().remove(musicianId);
         }
+    }
+
+    @Test
+    void ruleSpecificPropertyChangesRefreshTheActiveYamlRule() {
+        var musician = Musician.newInstance();
+        var peer = Musician.newInstance();
+        var ruleOptions = musician.getOptions().getRuleOptions();
+        ruleOptions.setRuleSpecificOption("velocityBoost", 10);
+
+        var states = Map.<String, StateDef>of("hold", new StateDef.NeverTransition(
+                List.of(new ActionDef("PLAY_CHORD_UP_VELOCITY", Map.of("diff", "$velocityBoost")))));
+        var definition = new RuleDefinition("livePropertyRule", "hold",
+                List.of(new PropertyDef.IntProp("velocityBoost", "Velocity Boost", 10, 0, 50, 1)), states);
+        musician.setRule(new DataDrivenMusicianRule(definition));
+        musician.addPeer(peer);
+
+        var inputChord = new Chord(Set.of(60), 1, 40);
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(1);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 50), peer.getNextMessageReceived(false));
+
+        ruleOptions.setRuleSpecificOption("velocityBoost", 20);
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(2);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 60), peer.getNextMessageReceived(false));
+    }
+
+    @Test
+    void delayedTransitionUsesUpdatedRuleProperty() {
+        var musician = Musician.newInstance();
+        var peer = Musician.newInstance();
+        var ruleOptions = musician.getOptions().getRuleOptions();
+        ruleOptions.setRuleSpecificOption("delayTicks", 4);
+
+        Map<String, StateDef> states = new LinkedHashMap<>();
+        states.put("delay", new StateDef.DelayedTransition("$delayTicks", "advance"));
+        states.put("advance", new StateDef.AlwaysTransition(
+                List.of(new ActionDef("PLAY_CHORD_UP_VELOCITY", Map.of("diff", 10))), "finished"));
+        states.put("finished", new StateDef.NeverTransition(
+                List.of(new ActionDef("PLAY_CHORD_DOWN_VELOCITY", Map.of("diff", 10)))));
+        var definition = new RuleDefinition("liveDelayRule", "delay",
+                List.of(new PropertyDef.IntProp("delayTicks", "Delay", 4, 1, 16, 1)), states);
+        musician.setRule(new DataDrivenMusicianRule(definition));
+        musician.addPeer(peer);
+
+        var inputChord = new Chord(Set.of(60), 1, 40);
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(1);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 50), peer.getNextMessageReceived(false));
+
+        ruleOptions.setRuleSpecificOption("delayTicks", 2);
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(2);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 50), peer.getNextMessageReceived(false));
+
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(3);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 50), peer.getNextMessageReceived(false));
+
+        musician.receiveMessage(inputChord);
+        musician.calculateAction(4);
+        musician.doAction();
+        assertEquals(new Chord(Set.of(60), 1, 30), peer.getNextMessageReceived(false),
+                "the updated two-tick delay should run the following state's action on the next tick");
+    }
+
+    @Test
+    void delayedTransitionCountsTicksAfterReceivingChordBeforeRunningWrappedAction() {
+        assertTrue(new StateDef.DelayedTransition(2, List.of(), "next", null, null, null)
+                .onlyCountReceivedChords(), "an omitted setting should preserve legacy chord-counting behavior");
+
+        var musician = Musician.newInstance();
+        var peer = Musician.newInstance();
+        Map<String, StateDef> states = new LinkedHashMap<>();
+        states.put("delay", new StateDef.DelayedTransition(3, "advance", false));
+        states.put("advance", new StateDef.AlwaysTransition(
+                List.of(new ActionDef("PLAY_CHORD_UP_VELOCITY", Map.of("diff", 10))), "delay"));
+        var definition = new RuleDefinition("tickCountDelayRule", "delay", List.of(), states);
+        musician.setRule(new DataDrivenMusicianRule(definition));
+        musician.addPeer(peer);
+
+        musician.calculateAction(1);
+        musician.doAction();
+        musician.calculateAction(2);
+        musician.doAction();
+
+        musician.receiveMessage(new Chord(Set.of(60), 1, 40));
+        musician.calculateAction(3);
+        musician.doAction();
+        assertNull(peer.getNextMessageReceived(false), "the wrapped action must wait for the full delay");
+
+        musician.calculateAction(4);
+        musician.doAction();
+        assertNull(peer.getNextMessageReceived(false), "the chord should still be waiting on the second tick");
+
+        musician.calculateAction(5);
+        musician.doAction();
+
+        assertEquals(new Chord(Set.of(60), 1, 50), peer.getNextMessageReceived(false),
+                "the wrapped action should run three ticks after the chord is received, not after state entry");
     }
 
     @Test

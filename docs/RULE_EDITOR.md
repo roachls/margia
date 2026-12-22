@@ -70,9 +70,10 @@ Executes its `actions` on the current tick and immediately transitions to `nextS
 * `actions` *(List, optional)*: Actions to perform on this tick.
 
 ### 2. `DELAYED_TRANSITION`
-Waits `delay` ticks (while performing its `wrappedState`'s actions on each tick) before transitioning to `wrappedState`.
-* `delay` *(int or `$property`)*: Number of ticks to wait.
-* `wrappedState` *(String)*: Target state to delegate actions to and transition into after `delay` ticks.
+By default, the wrapped state's actions run for each received chord, and the state transitions after the configured number of received chords. Set `onlyCountReceivedChords` to `false` to defer each received chord's wrapped-state action until the configured number of rule ticks has elapsed.
+* `delay` *(int or `$property`)*: Number of chords or ticks to wait, depending on `onlyCountReceivedChords`.
+* `onlyCountReceivedChords` *(Boolean, optional; default `true`)*: When `true`, count received chords and preserve immediate wrapped actions; when `false`, start a tick-based delay for each received chord and run its wrapped action when the delay expires.
+* `wrappedState` *(String)*: State whose actions are run for each chord after the delay in tick-counting mode, and which is transitioned into when the delay completes.
 
 ### 3. `COUNTDOWN`
 Counts down from `ticks` whenever a message is processed; when the counter reaches `0`, transitions to `nextState` and resets the counter.
@@ -124,8 +125,8 @@ Each entry in a state's `actions` list specifies a `type` and an optional `param
 | Action `type` | Parameters (`params`) | Behavior |
 | :--- | :--- | :--- |
 | `PLAY_CHORD` | *(none)* | Plays the incoming `Chord` unchanged. |
-| `PLAY_CHORD_UP_INTERVAL` | `interval` *(int)* | Transposes the incoming chord up by `interval` scale degrees in the Musician's current `Key` (`1` = unison, `2` = 2nd, `5` = 5th). |
-| `PLAY_CHORD_DOWN_INTERVAL` | `interval` *(int)* | Transposes the incoming chord down by `interval` scale degrees in the Musician's current `Key`. |
+| `PLAY_CHORD_UP_INTERVAL` | `interval` *(int)* | Transposes the incoming chord up by `interval` scale steps in the Musician's current `Key`; `0` leaves it unchanged and `1` moves to the next note in the key. |
+| `PLAY_CHORD_DOWN_INTERVAL` | `interval` *(int)* | Transposes the incoming chord down by `interval` scale steps in the Musician's current `Key`; `0` leaves it unchanged and `1` moves to the previous note in the key. |
 | `PLAY_NOTE_UP_OCTAVE` | *(none)* | Transposes all notes in the incoming chord up 12 semitones. The Musician's musical options determine whether out-of-range notes are wrapped by octaves or omitted. |
 | `PLAY_CHORD_TWICE_LENGTH` | *(none)* | Plays the incoming chord at double duration (capped at 16 ticks / 1 whole note). |
 | `PLAY_CHORD_HALF_LENGTH` | *(none)* | Plays the incoming chord at half duration (minimum 1 tick). |
