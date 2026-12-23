@@ -221,6 +221,55 @@ public interface Key {
 
     default String getName() { return BASIS_MAP.getOrDefault(notes(), "null"); }
 
+    /**
+     * Takes a note that may or may not already be in this key, and adjusts it to
+     * the closest in-key note.
+     * 
+     * @param note input note
+     * @return the closest note from this key
+     */
+    default int adjustNoteToKey(int note) {
+        return findNearest(notes(), note);
+    }
+
+    // uses binary-search to find the nearest note in O(log n) time
+    private static int findNearest(List<Integer> sortedList, int target) {
+        if (sortedList == null || sortedList.isEmpty()) {
+            throw new NoSuchElementException("List cannot be null or empty");
+        }
+
+        int index = Collections.binarySearch(sortedList, target);
+
+        // Exact match found
+        if (index >= 0) {
+            return sortedList.get(index);
+        }
+
+        // Convert negative result to the insertion point
+        int insertionPoint = -(index + 1);
+
+        // Target is smaller than all elements
+        if (insertionPoint == 0) {
+            return sortedList.get(0);
+        }
+
+        // Target is larger than all elements
+        if (insertionPoint == sortedList.size()) {
+            return sortedList.get(sortedList.size() - 1);
+        }
+
+        // Target falls between two elements; compare distances to both neighbors
+        int left = sortedList.get(insertionPoint - 1);
+        int right = sortedList.get(insertionPoint);
+
+        // Use long to prevent integer overflow during subtraction
+        long leftDiff = Math.abs((long) target - left);
+        long rightDiff = Math.abs((long) right - target);
+
+        // Returns the smaller number on a tie (<=); use (<) to favor the larger number
+        return (leftDiff <= rightDiff) ? left : right;
+    }
+
     String getBasis();
 
     static void reset() {

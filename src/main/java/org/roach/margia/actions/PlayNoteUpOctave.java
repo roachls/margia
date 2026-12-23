@@ -10,7 +10,8 @@ import org.roach.margia.model.MusicianMessage;
  * octaves depending on the current scale. (If the scale is
  * {@link org.roach.margia.model.Key#Chromatic}, then this is the equivalent of
  * {@link PlayChordUpInterval} with an interval of 12. The Musician's range
- * settings determine whether an out-of-range note is octave-adjusted or omitted.
+ * settings determine whether an out-of-range note is octave-adjusted or
+ * omitted.
  * 
  * @param musician {@link Musician} that will play the note
  * @param message  the message being changed, ignored if not a {@link Chord}
@@ -19,9 +20,11 @@ public record PlayNoteUpOctave(Musician musician, MusicianMessage message) imple
 
     @Override
     public void perform() {
+        if (Musician.REST.equals(message))
+            return;
         if (message instanceof Chord chord) {
-            var newNotes = chord.getNotes().stream().map(note -> musician.adjustNoteToRange(note + 12)).toList();
-            musician.playChord(chord.withNotes(newNotes));
+            var upOctaveChord = chord.withNotes(chord.notes().stream().map(n -> n + 12).toList());
+            musician.playChord(musician.adjustChordToRangeAndKey(upOctaveChord));
         }
     }
 

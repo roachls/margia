@@ -112,7 +112,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      * @return the adjusted note, or {@link Note#REST} if it is out of range and
      *         octave adjustment is disabled
      */
-    public int adjustNoteToRange(int note) {
+    int adjustNoteToRange(int note) {
         if (note == Note.REST) {
             return Note.REST;
         }
@@ -123,8 +123,17 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         return range.adjustToRangeByOctaves(note);
     }
 
-    private Chord adjustChordToRange(Chord chord) {
-        List<Integer> adjustedNotes = chord.getNotes().stream().map(this::adjustNoteToRange).toList();
+    /**
+     * Takes all the notes in the chord and puts them in this musician's key (might
+     * be necessary if the key has changed dynamically), then puts the in-key
+     * notes into range
+     * 
+     * @param chord input chord
+     * @return {@link Chord} where all notes are in this musician's range and key
+     */
+    public Chord adjustChordToRangeAndKey(Chord chord) {
+        List<Integer> adjustedNotes = chord.getNotes().stream().map(this.getKey()::adjustNoteToKey)
+                .map(this::adjustNoteToRange).toList();
         return chord.withNotes(adjustedNotes);
     }
 
@@ -142,14 +151,14 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         if (chord == null || chord.equals(Chord.REST))
             return;
         if (!canPlayChord()) {
-            logger.atDebug().setMessage("{}: skipping chord on tick {}; next chord allowed on tick {}")
-                    .addArgument(id).addArgument(currentTick).addArgument(nextPlayableTick).log();
+            logger.atDebug().setMessage("{}: skipping chord on tick {}; next chord allowed on tick {}").addArgument(id)
+                    .addArgument(currentTick).addArgument(nextPlayableTick).log();
             return;
         }
         if (musicianOptions.isMuted()) {
             logger.atDebug().setMessage("{} is muted").addArgument(id).log();
         } else {
-            var adjustedChord = adjustChordToRange(chord);
+            var adjustedChord = adjustChordToRangeAndKey(chord);
             logger.atDebug().setMessage("{}: playing chord {} on channel {}").addArgument(id).addArgument(chord)
                     .addArgument(musicianOptions.getChannel()).log();
             controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(), adjustedChord,

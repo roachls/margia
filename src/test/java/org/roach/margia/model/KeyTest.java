@@ -120,4 +120,22 @@ class KeyTest {
             assertTrue(cMajTriad.notes().contains(noteUp));
         }
     }
+
+    @Test
+    void testAdjustNoteToKey() {
+        Key csAndGs = Key.generateKey("C's and G's", null, List.of(7, 5), 0);
+        assertEquals(Note.C5, csAndGs.adjustNoteToKey(Note.C5));
+        assertEquals(Note.C5, csAndGs.adjustNoteToKey(Note.B4));
+        assertEquals(Note.C5, csAndGs.adjustNoteToKey(Note.BF4));
+        assertEquals(Note.G4, csAndGs.adjustNoteToKey(Note.A4));
+        assertEquals(Note.G4, csAndGs.adjustNoteToKey(Note.AF4));
+        assertEquals(Note.G4, csAndGs.adjustNoteToKey(Note.G4));
+
+        // pathological case where the key only has one note
+        Key c4Key = Key.generateKey("Just C4", null, List.of(Note.G8 - Note.C4 + 1), Note.C4);
+        assertEquals(List.of(Note.C4), c4Key.notes());
+        for (int i = 0; i < 128; i++) {
+            assertEquals(Note.C4, c4Key.adjustNoteToKey(i));
+        }
+    }
 }
