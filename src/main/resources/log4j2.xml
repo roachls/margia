@@ -6,7 +6,7 @@
 	</Appenders>
 	<Loggers>
 		<Logger name="org.roach.margia.controller.Musician"
-			level="debug" additivity="false">
+			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.rules.StateBasedRule"
@@ -15,7 +15,7 @@
 		</Logger>
 		<Logger
 			name="org.roach.margia.controller.rules.PlaySpecificChordsRule"
-			level="debug" additivity="false">
+			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.rules.RandomRule"
@@ -41,7 +41,7 @@
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.Transport"
-			level="debug" additivity="false">
+			level="info" additivity="false">
 			<AppenderRef ref="Console" />
 		</Logger>
 		<Logger name="org.roach.margia.controller.MidiController"
