@@ -10,6 +10,7 @@ import org.roach.margia.view.Memento;
  */
 public class CommandCaretaker {
     private static final Deque<Memento> UNDO_STACK = new ConcurrentLinkedDeque<>();
+    private static final Deque<Memento> REDO_STACK = new ConcurrentLinkedDeque<>();
 
     private CommandCaretaker() {
         // static methods only
@@ -20,24 +21,40 @@ public class CommandCaretaker {
      */
     public static void pushStack(Memento memento) {
         UNDO_STACK.push(memento);
+        REDO_STACK.clear();
     }
 
     /**
-     * Clear the stack
+     * Clear the undo and redo stacks
      */
     public static void clear() {
         UNDO_STACK.clear();
+        REDO_STACK.clear();
     }
 
     /**
-     * Pop a memento off the stack (if any) and execute its commands
+     * Undo the most recently recorded command, if any
      */
     public static void undo() {
-        if (UNDO_STACK.isEmpty())
+        var memento = UNDO_STACK.poll();
+        if (memento == null) {
             return;
-        var memento = UNDO_STACK.pop();
+        }
         for (var command : memento.undoCommands()) {
             command.execute(true);
         }
+        REDO_STACK.push(memento);
+    }
+
+    /**
+     * Redo the most recently undone command, if any
+     */
+    public static void redo() {
+        var memento = REDO_STACK.poll();
+        if (memento == null) {
+            return;
+        }
+        memento.redoCommand().execute(true);
+        UNDO_STACK.push(memento);
     }
 }

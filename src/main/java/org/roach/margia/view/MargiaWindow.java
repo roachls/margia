@@ -67,6 +67,8 @@ public class MargiaWindow extends Stage {
             <tr><td>Ctrl+A</td><td>select all musicians</td></tr>
             <tr><td>Ctrl+M</td><td>Toggle muting of selected musicians</td></tr>
             <tr><td>Ctrl+L</td><td>Toggle whether selected musicians are listening to peers</td></tr>
+            <tr><td>Ctrl+Z</td><td>Undo</td></tr>
+            <tr><td>Ctrl+Y</td><td>Redo</td></tr>
             <tr><td>Del</td><td>Delete selected musicians</td></tr>
             <tr><td>Esc</td><td>Deselect all musicians</td></tr>
             <tr><td>F11</td><td>Toggle full-screen</td></tr>
@@ -702,6 +704,10 @@ public class MargiaWindow extends Stage {
             }
             case Z -> {
                 CommandCaretaker.undo();
+                complete = true;
+            }
+            case Y -> {
+                CommandCaretaker.redo();
                 complete = true;
             }
             default -> {
