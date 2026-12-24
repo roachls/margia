@@ -29,7 +29,7 @@ class RandomRuleTest {
 		var peer = Musician.newInstance();
 		musician.addPeer(peer);
 
-		long tick = playUntilFirstChord(musician, peer);
+		playUntilFirstChord(musician, peer);
 		Chord chord = assertInstanceOf(Chord.class, peer.getNextMessageReceived(false));
 		assertEquals(64, chord.velocity());
 		assertEquals(1, chord.length());

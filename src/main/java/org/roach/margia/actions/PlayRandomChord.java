@@ -15,11 +15,15 @@ import org.roach.margia.model.Chord;
  * 
  * @param musician The musician
  * @param numNotes number of notes in chord
- * @param length duration of the chord in ticks
+ * @param length   duration of the chord in ticks
  * @param velocity velocity of the chord
  */
 public record PlayRandomChord(Musician musician, int numNotes, int length, int velocity) implements MusicalAction {
 
+    /**
+     * @param musician the {@link Musician} that will play the notes
+     * @param numNotes number of notes in chord
+     */
     public PlayRandomChord(Musician musician, int numNotes) {
         this(musician, numNotes, 1, Musician.START_VELOCITY);
     }
