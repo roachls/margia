@@ -18,6 +18,10 @@ class UiOptionsTest {
 		copy.copyFrom(options);
 
 		assertTrue(copy.isShowRotationAxis());
+		assertEquals(options, copy);
 		assertEquals(options.hashCode(), copy.hashCode());
+
+		copy.setShowRotationAxis(false);
+		assertFalse(options.equals(copy));
 	}
 }

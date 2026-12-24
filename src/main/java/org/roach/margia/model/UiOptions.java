@@ -324,7 +324,8 @@ public class UiOptions {
         if (getClass() != obj.getClass())
             return false;
         UiOptions other = (UiOptions) obj;
-        return animateBackground == other.animateBackground && Objects.equals(backgroundColor, other.backgroundColor)
+        return animateBackground == other.animateBackground
+                && Objects.equals(backgroundColor.get(), other.backgroundColor.get())
                 && edgeLength.get() == other.edgeLength.get()
                 && Double.doubleToLongBits(gravity) == Double.doubleToLongBits(other.gravity)
                 && maxActiveRipples.get() == other.maxActiveRipples.get()
