@@ -29,6 +29,7 @@ public class UiOptions {
     private final DoubleProperty rippleScreenFraction = new SimpleDoubleProperty(0.2);
     private final BooleanProperty threeDMode = new SimpleBooleanProperty(false);
     private final BooleanProperty showGuidelines = new SimpleBooleanProperty(false);
+    private final BooleanProperty showRotationAxis = new SimpleBooleanProperty(false);
 
     /**
      * property name of whether to show numbers
@@ -283,12 +284,35 @@ public class UiOptions {
         return this.showGuidelines;
     }
 
+    /**
+     * @return {@code true} if the 3D wind rotation axis is shown
+     */
+    public boolean isShowRotationAxis() { return showRotationAxis.get(); }
+
+    /**
+     * @param showRotationAxis {@code true} to show the 3D wind rotation axis
+     */
+    public void setShowRotationAxis(boolean showRotationAxis) {
+        var oldValue = this.showRotationAxis.get();
+        this.showRotationAxis.set(showRotationAxis);
+        if (oldValue != showRotationAxis) {
+            Options.getInstance().setDirty();
+        }
+    }
+
+    /**
+     * @return JavaFX property for showing the 3D wind rotation axis
+     */
+    public BooleanProperty showRotationAxisProperty() {
+        return showRotationAxis;
+    }
+
     @Override
     public int hashCode() {
         return Objects.hash(Boolean.valueOf(animateBackground), backgroundColor.get(), edgeLength.get(),
                 Double.valueOf(gravity), maxActiveRipples.get(), musicianComponents, rippleExpansionSpeed.get(),
-                rippleScreenFraction.get(), showGuidelines.get(), showNumbers.get(), threeDMode.get(),
-                Double.valueOf(windSpeed));
+                rippleScreenFraction.get(), showGuidelines.get(), showNumbers.get(), showRotationAxis.get(),
+                threeDMode.get(), Double.valueOf(windSpeed));
     }
 
     @Override
@@ -308,6 +332,7 @@ public class UiOptions {
                 && rippleExpansionSpeed.get() == other.rippleExpansionSpeed.get()
                 && rippleScreenFraction.get() == other.rippleScreenFraction.get()
                 && showGuidelines.get() == other.showGuidelines.get() && showNumbers.get() == other.showNumbers.get()
+                && showRotationAxis.get() == other.showRotationAxis.get()
                 && threeDMode.get() == other.threeDMode.get()
                 && Double.doubleToLongBits(windSpeed) == Double.doubleToLongBits(other.windSpeed);
     }
@@ -318,7 +343,7 @@ public class UiOptions {
                 + ", gravity=" + gravity + ", edgeLength=" + edgeLength.get() + ", windSpeed=" + windSpeed
                 + ", animateBackground=" + animateBackground + ", rippleExpansionSpeed=" + rippleExpansionSpeed.get()
                 + ", maxActiveRipples=" + maxActiveRipples.get() + ", rippleScreenFraction="
-                + rippleScreenFraction.get() + "]";
+                + rippleScreenFraction.get() + ", showRotationAxis=" + showRotationAxis.get() + "]";
     }
 
     /**
@@ -356,6 +381,7 @@ public class UiOptions {
         this.rippleScreenFraction.set(other.rippleScreenFraction.get());
         this.threeDMode.set(other.threeDMode.get());
         this.showGuidelines.set(other.showGuidelines.get());
+        this.showRotationAxis.set(other.showRotationAxis.get());
     }
 
 }

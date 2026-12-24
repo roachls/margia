@@ -91,10 +91,12 @@ public class AgentPanel extends Pane {
     private static final double DEFAULT_CAMERA_Z = -950.0;
     private static final double DEFAULT_CAMERA_PITCH = -20.0;
     private static final double DEFAULT_CAMERA_YAW = 15.0;
+    private static final Point3D THREE_D_SWIRL_AXIS = new Point3D(0.35, 0.35, 1.0).normalize();
 
     private boolean autoOrbit = false;
     private Timeline cameraResetTimeline;
     private final Group boundsGuideLayer = new Group();
+    private final Group rotationAxisLayer = new Group();
 
     /**
      * Constructor
@@ -189,7 +191,8 @@ public class AgentPanel extends Pane {
         setFocusTraversable(true);
 
         buildBoundsGuide();
-        worldRoot.getChildren().addAll(boundsGuideLayer, edgeLayer, nodeLayer);
+        buildRotationAxis();
+        worldRoot.getChildren().addAll(boundsGuideLayer, rotationAxisLayer, edgeLayer, nodeLayer);
 
         // Lighting for 3D spheres and edges
         AmbientLight ambientLight = new AmbientLight(Color.color(0.32, 0.34, 0.40));
@@ -261,6 +264,20 @@ public class AgentPanel extends Pane {
         boundsGuideLayer.setMouseTransparent(true);
         var uiOpts = Options.getInstance().getUiOptions();
         boundsGuideLayer.visibleProperty().bind(uiOpts.threeDModeProperty().and(uiOpts.showGuidelinesProperty()));
+    }
+
+    private void buildRotationAxis() {
+        Cylinder axis = new Cylinder(2.0, WORLD_HALF_EXTENT * 2.4);
+        axis.setMaterial(new PhongMaterial(Color.color(1.0, 0.68, 0.12, 0.8)));
+        Point3D yAxis = new Point3D(0, 1, 0);
+        Point3D rotationAxis = yAxis.crossProduct(THREE_D_SWIRL_AXIS);
+        double angle = Math.toDegrees(Math.acos(yAxis.dotProduct(THREE_D_SWIRL_AXIS)));
+        axis.setRotationAxis(rotationAxis);
+        axis.setRotate(angle);
+        rotationAxisLayer.getChildren().add(axis);
+        rotationAxisLayer.setMouseTransparent(true);
+        var uiOpts = Options.getInstance().getUiOptions();
+        rotationAxisLayer.visibleProperty().bind(uiOpts.threeDModeProperty().and(uiOpts.showRotationAxisProperty()));
     }
 
     void init() {
@@ -601,10 +618,9 @@ public class AgentPanel extends Pane {
             }
         }
 
-        // Central gravity toward (0,0,0) and orbital wind around the Z-axis (clockwise
-        // in XY plane)
+        // Central gravity toward (0,0,0) and orbital wind around its rotation axis.
         boolean is3D = Options.getInstance().getUiOptions().isThreeDMode();
-        Point3D swirlAxis = is3D ? new Point3D(0.35, 0.35, 1.0).normalize() : new Point3D(0, 0, 1);
+        Point3D swirlAxis = is3D ? THREE_D_SWIRL_AXIS : new Point3D(0, 0, 1);
 
         for (var n1 : nodes) {
             Point3D radialVec = n1.getCenter();

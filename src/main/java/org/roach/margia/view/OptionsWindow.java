@@ -316,6 +316,7 @@ class OptionsWindow extends BorderPane {
             uiPanel.animateBackground.setSelected(options.getUiOptions().isAnimateBackground());
             uiPanel.threeDMode.setSelected(options.getUiOptions().isThreeDMode());
             uiPanel.show3dGuidelines.setSelected(options.getUiOptions().isShowGuidelines());
+            uiPanel.showRotationAxis.setSelected(options.getUiOptions().isShowRotationAxis());
             miscPanel.randomSeedSpinner.getValueFactory().setValue(options.getRandomSeed());
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
             midiPanel.tempoController.getValueFactory().setValue(options.getMidiOptions().getTempoController());

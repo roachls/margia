@@ -153,11 +153,19 @@
         </CheckBox>
 		
 		<!-- Row 10: 3D guidelines -->
-		<CheckBox fx:id="show3dGuidelines" text="Show 3d Guidelines"
-            GridPane.columnIndex="1" GridPane.rowIndex="10">
-            <tooltip>
-                <Tooltip text="Show 3d guidelines" />
-            </tooltip>
-        </CheckBox>
+		<CheckBox fx:id="show3dGuidelines" text="Show 3D Guidelines"
+			GridPane.columnIndex="1" GridPane.rowIndex="10">
+			<tooltip>
+				<Tooltip text="Show the 3D bounds and floor grid" />
+			</tooltip>
+		</CheckBox>
+
+		<!-- Row 11: wind rotation axis -->
+		<CheckBox fx:id="showRotationAxis" text="Show wind rotation axis"
+			GridPane.columnIndex="1" GridPane.rowIndex="11">
+			<tooltip>
+				<Tooltip text="Show the 3D axis that the wind rotates around" />
+			</tooltip>
+		</CheckBox>
 	</GridPane>
 </fx:root>

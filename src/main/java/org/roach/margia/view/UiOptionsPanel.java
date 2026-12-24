@@ -36,6 +36,8 @@ public class UiOptionsPanel extends VBox {
     CheckBox threeDMode;
     @FXML
     CheckBox show3dGuidelines;
+    @FXML
+    CheckBox showRotationAxis;
 
     /**
      * constructor
@@ -68,6 +70,7 @@ public class UiOptionsPanel extends VBox {
         rippleScreenFraction.getValueFactory().setValue(uiOptions.getRippleScreenFraction());
         threeDMode.setSelected(uiOptions.isThreeDMode());
         show3dGuidelines.setSelected(uiOptions.isShowGuidelines());
+        showRotationAxis.setSelected(uiOptions.isShowRotationAxis());
 
         // Attach change listeners
         gravity.valueProperty().addListener((_, _, newVal) -> {
@@ -118,6 +121,7 @@ public class UiOptionsPanel extends VBox {
 
         threeDMode.selectedProperty().addListener((_, _, newVal) -> uiOptions.setThreeDMode(newVal));
         show3dGuidelines.selectedProperty().addListener((_, _, newVal) -> uiOptions.setShowGuidelines(newVal));
+        showRotationAxis.selectedProperty().addListener((_, _, newVal) -> uiOptions.setShowRotationAxis(newVal));
     }
 
     @Override
