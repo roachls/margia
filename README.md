@@ -13,6 +13,31 @@ Intelligent agents with limited intelligence that play music through MIDI and sh
 >[!NOTE]
 >Note that as of v2.3, the above tutorial is outdated. There are no longer 4 different mouse modes that you have to select from the toolbar. Instead, the modes have been consolidated. See Mouse controls below for more information.
 
+## Installation and Compatibility
+
+Latest releases may be downloaded from the [releases page](https://github.com/roachls/margia/releases)
+
+### Windows
+1. Download the file MARGIA-<version>.exe
+2. Execute this file to install MARGIA
+3. To use MARGIA with internal MIDI instruments, such as a DAW or standalone MIDI synth, see the instructions under Setup below.
+
+### Mac
+
+These instructions are incomplete because I haven't been able to test MARGIA on a Mac.
+
+1. Download either the MARGIA-<version>-macOS-arm64.dmg file, or the MARGIA-<version>-macOS-x64.dmg file, depending on your architecture.
+2. ?? 
+
+### Linux
+
+>[!NOTE]
+>As of version 2.3, MARGIA does not fully support the Weyland graphics system, only X11. The program will run, but it will not display properly.
+
+1. Download the file MARGIA-<version>_amd64.deb
+2. `cd` to the directory where you downloaded the file
+3. `sudo apt install .\MARGIA-<version>_amd64.deb`
+
 ## About MARGIA
 
 MARGIA takes the ideas of swarming algorithms such as Conway's Game of Life and others, and applies them to music. A run of MARGIA consists of any number of agents or "musicians". Each Musician may be connected to other Musicians around them. An arrow between two Musicians indicates that one can "hear" the other.
