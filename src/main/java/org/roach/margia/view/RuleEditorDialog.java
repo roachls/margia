@@ -1558,7 +1558,7 @@ public class RuleEditorDialog extends Dialog<Void> {
             editTransitionsBtn.setOnAction(_ -> onEditTransitions.open(item, refreshDynamicFields));
 
             typeBox.setOnAction(_ -> {
-                item.type = typeBox.getValue();
+                item.setType(typeBox.getValue());
                 getListView().getSelectionModel().select(item);
                 onTypeChanged.accept(item.type);
                 refreshDynamicFields.run();
