@@ -300,6 +300,7 @@ public class DataDrivenMusicianRule extends AbstractMusicianRule {
             return desc.defaultValue();
         }
         return switch (desc) {
+        case RulePropertyDescriptor.ConditionalProperty conditional -> coerceType(conditional.property(), raw);
         case RulePropertyDescriptor.IntProperty _ ->
             raw instanceof Number n ? n.intValue() : Integer.parseInt(raw.toString());
         case RulePropertyDescriptor.DoubleProperty _ ->

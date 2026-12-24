@@ -8,7 +8,11 @@ import org.roach.margia.model.Chord;
 /**
  * Describes a configurable rule-specific property for dynamic UI generation.
  */
-public sealed interface RulePropertyDescriptor {
+public sealed interface RulePropertyDescriptor permits RulePropertyDescriptor.IntProperty,
+        RulePropertyDescriptor.DoubleProperty, RulePropertyDescriptor.BooleanProperty,
+        RulePropertyDescriptor.EnumProperty, RulePropertyDescriptor.StringProperty,
+        RulePropertyDescriptor.StringListProperty, RulePropertyDescriptor.ChordListProperty,
+        RulePropertyDescriptor.ConditionalProperty {
     /**
      * @return the unique key associated with this option
      */
@@ -113,5 +117,25 @@ public sealed interface RulePropertyDescriptor {
     record ChordListProperty(String key, String label, List<Chord> defaultValue)
             implements RulePropertyDescriptor {
 
+    }
+
+    /**
+     * A property displayed only when another option has a specified value.
+     *
+     * @param property the property to display
+     * @param conditionKey the option key controlling visibility
+     * @param conditionValue the value required to display the property
+     * @param conditionDefaultValue the default value of the condition option
+     */
+    record ConditionalProperty(RulePropertyDescriptor property, String conditionKey, Object conditionValue,
+            Object conditionDefaultValue) implements RulePropertyDescriptor {
+        @Override
+        public String key() { return property.key(); }
+
+        @Override
+        public String label() { return property.label(); }
+
+        @Override
+        public Object defaultValue() { return property.defaultValue(); }
     }
 }

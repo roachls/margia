@@ -14,8 +14,8 @@
 
     <GridPane fx:id="optionsGrid" hgap="8.0" vgap="6.0">
         <columnConstraints>
-            <ColumnConstraints percentWidth="20.0" />
-            <ColumnConstraints percentWidth="80.0" />
+            <ColumnConstraints percentWidth="40.0" />
+            <ColumnConstraints percentWidth="60.0" />
         </columnConstraints>
         <rowConstraints>
             <RowConstraints />

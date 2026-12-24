@@ -122,10 +122,13 @@ public class MusicianRuleOptionsPanel extends VBox {
         }
 
         var descriptors = selectedRule.getPropertyDescriptors();
-        for (int i = 0; i < descriptors.size(); i++) {
-            int rowIndex = i + 1;
-            var desc = descriptors.get(i);
+        int rowIndex = 1;
+        for (var desc : descriptors) {
+            if (desc instanceof ConditionalProperty conditional && !isConditionActive(conditional)) {
+                continue;
+            }
             var label = new Label(desc.label());
+            label.setWrapText(true);
             var control = createControlForDescriptor(desc);
             label.setLabelFor(control);
 
@@ -135,26 +138,43 @@ public class MusicianRuleOptionsPanel extends VBox {
 
             optionsGrid.add(label, 0, rowIndex);
             optionsGrid.add(control, 1, rowIndex);
+            rowIndex++;
         }
     }
 
+    private boolean isConditionActive(ConditionalProperty conditional) {
+        if (selectedPanels.isEmpty()) {
+            Object value = options.getRuleSpecificOptionOrDefault(conditional.conditionKey(),
+                    conditional.conditionDefaultValue());
+            return Objects.equals(value, conditional.conditionValue());
+        }
+        return selectedPanels.stream().allMatch(panel -> Objects.equals(
+                panel.options.getRuleSpecificOptionOrDefault(conditional.conditionKey(),
+                        conditional.conditionDefaultValue()),
+                conditional.conditionValue()));
+    }
+
     private Control createControlForDescriptor(RulePropertyDescriptor desc) {
+        RulePropertyDescriptor controlDescriptor = desc instanceof ConditionalProperty conditional
+                ? conditional.property()
+                : desc;
         boolean isMulti = !selectedPanels.isEmpty();
         boolean allSame = true;
         Object resolvedValue;
 
         if (isMulti) {
-            var firstVal = selectedPanels.get(0).options.getRuleSpecificOptionOrDefault(desc.key(),
-                    desc.defaultValue());
+            var firstVal = selectedPanels.get(0).options.getRuleSpecificOptionOrDefault(controlDescriptor.key(),
+                    controlDescriptor.defaultValue());
             allSame = selectedPanels.stream()
-                    .map(p -> p.options.getRuleSpecificOptionOrDefault(desc.key(), desc.defaultValue()))
+                    .map(p -> p.options.getRuleSpecificOptionOrDefault(controlDescriptor.key(), controlDescriptor.defaultValue()))
                     .allMatch(v -> Objects.equals(firstVal, v));
             resolvedValue = firstVal;
         } else {
-            resolvedValue = options.getRuleSpecificOptionOrDefault(desc.key(), desc.defaultValue());
+            resolvedValue = options.getRuleSpecificOptionOrDefault(controlDescriptor.key(),
+                    controlDescriptor.defaultValue());
         }
 
-        Control control = switch (desc) {
+        Control control = switch (controlDescriptor) {
         case IntProperty ip -> buildIntSpinner(ip, resolvedValue);
         case DoubleProperty dp -> buildDoubleSpinner(dp, resolvedValue);
         case BooleanProperty bp -> buildCheckBox(bp, resolvedValue, !allSame);
@@ -162,6 +182,7 @@ public class MusicianRuleOptionsPanel extends VBox {
         case StringListProperty slp -> buildStringListComboBox(slp, resolvedValue, !allSame);
         case StringProperty sp -> buildTextField(sp, resolvedValue, !allSame);
         case ChordListProperty clp -> buildChordSequenceButton(clp, resolvedValue);
+        case ConditionalProperty conditional -> createControlForDescriptor(conditional.property());
         };
 
         if (!allSame) {
@@ -339,11 +360,18 @@ public class MusicianRuleOptionsPanel extends VBox {
 
     private void applyOptionValue(String key, Object value) {
         options.setRuleSpecificOption(key, value);
+        var selectedRule = availableRules.get(options.getName());
+        boolean controlsVisibility = selectedRule != null && selectedRule.getPropertyDescriptors().stream()
+                .filter(ConditionalProperty.class::isInstance).map(ConditionalProperty.class::cast)
+                .anyMatch(conditional -> conditional.conditionKey().equals(key));
         if (!selectedPanels.isEmpty()) {
             selectedPanels.forEach(panel -> {
                 panel.options.setRuleSpecificOption(key, value);
                 panel.rebuildDynamicControls(panel.options.getName());
             });
+        }
+        if (controlsVisibility) {
+            rebuildDynamicControls(options.getName());
         }
     }
 

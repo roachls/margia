@@ -19,6 +19,14 @@ public class RandomRule extends AbstractMusicianRule {
     private static final String RESTS_BETWEEN_CHORD_STRINGS = "restsBetweenChordStrings";
     private static final String MAX_CHORD_STRING_LENGTH = "maxChordStringLength";
     private static final String SILENT_WHEN_HEARING = "silentWhenHearing";
+    private static final String RANDOMIZE_VELOCITY = "randomizeVelocity";
+    private static final String VELOCITY_MIN = "velocityMin";
+    private static final String VELOCITY_MAX = "velocityMax";
+    private static final String RANDOMIZE_DURATION = "randomizeDuration";
+    private static final String DURATION_MIN = "durationMin";
+    private static final String DURATION_MAX = "durationMax";
+    private static final String DURATION = "duration";
+    private static final String VELOCITY = "velocity";
 
     private int notesPlayed = 0;
     private int restsTaken = 0;
@@ -51,6 +59,46 @@ public class RandomRule extends AbstractMusicianRule {
     private int getRestsBetweenChordStrings() {
         return ((Number) musician.getOptions().getRuleOptions()
                 .getRuleSpecificOptionOrDefault(RESTS_BETWEEN_CHORD_STRINGS, 0)).intValue();
+    }
+
+    private int getChordDuration() {
+        var ruleOptions = musician.getOptions().getRuleOptions();
+        boolean randomize = Boolean.parseBoolean(String.valueOf(
+                ruleOptions.getRuleSpecificOptionOrDefault(RANDOMIZE_DURATION, false)));
+        if (!randomize) {
+            return intOption(DURATION, 1);
+        }
+        int min = Math.max(1, intOption(DURATION_MIN, 1));
+        int max = Math.max(1, intOption(DURATION_MAX, 4));
+        if (min > max) {
+            int swap = min;
+            min = max;
+            max = swap;
+        }
+        return (int) ThreadLocalRandom.current().nextLong(min, (long) max + 1);
+    }
+
+    private int getChordVelocity() {
+        var ruleOptions = musician.getOptions().getRuleOptions();
+        boolean randomize = Boolean.parseBoolean(String.valueOf(
+                ruleOptions.getRuleSpecificOptionOrDefault(RANDOMIZE_VELOCITY, false)));
+        if (!randomize) {
+            return intOption(VELOCITY, Musician.START_VELOCITY);
+        }
+        int min = Math.clamp(intOption(VELOCITY_MIN, 1), Musician.MIN_VELOCITY, Musician.MAX_VELOCITY);
+        int max = Math.clamp(intOption(VELOCITY_MAX, Musician.MAX_VELOCITY), Musician.MIN_VELOCITY,
+                Musician.MAX_VELOCITY);
+        if (min > max) {
+            int swap = min;
+            min = max;
+            max = swap;
+        }
+        return (int) ThreadLocalRandom.current().nextLong(min, (long) max + 1);
+    }
+
+    private int intOption(String key, int defaultValue) {
+        return ((Number) musician.getOptions().getRuleOptions()
+                .getRuleSpecificOptionOrDefault(key, defaultValue)).intValue();
     }
 
     private static boolean isSilence(MusicianMessage msg) {
@@ -95,6 +143,9 @@ public class RandomRule extends AbstractMusicianRule {
                     logger.atDebug().log("{}: heard other musician(s), staying silent", musician.getId());
                     return Collections.emptyList();
                 }
+                if (!musician.canPlayChord()) {
+                    return Collections.emptyList();
+                }
                 // Break symmetry on initial startup without adding unconfigured rests between strings.
                 if (!hasStartedPlaying && !ThreadLocalRandom.current().nextBoolean()) {
                     logger.atDebug().log("{}: backing off randomly before starting chord string", musician.getId());
@@ -104,7 +155,7 @@ public class RandomRule extends AbstractMusicianRule {
                 notesPlayed++;
                 logger.atDebug().log("{}: heard silence, playing note {}/{}", musician.getId(), notesPlayed,
                         getMaxChordStringLength());
-                return List.of(new PlayRandomChord(musician, getChordSize()));
+                return List.of(new PlayRandomChord(musician, getChordSize(), getChordDuration(), getChordVelocity()));
             });
         }
 
@@ -159,6 +210,9 @@ public class RandomRule extends AbstractMusicianRule {
         public List<Function<MusicianMessage, List<MusicalAction>>> actions() {
             return List.of(msg -> {
                 heardOnlySilence(msg); // drain any remaining messages while resting
+                if (!musician.canPlayChord()) {
+                    return Collections.emptyList();
+                }
                 restsTaken++;
                 logger.atDebug().log("{}: resting {}/{}", musician.getId(), restsTaken, getRestsBetweenChordStrings());
                 return List.of(new RestOneTick(musician));
@@ -199,6 +253,28 @@ public class RandomRule extends AbstractMusicianRule {
                         Integer.MAX_VALUE),
                 new RulePropertyDescriptor.IntProperty(CHORD_SIZE, "Chord size", 1, 1, 10),
                 new RulePropertyDescriptor.BooleanProperty(SILENT_WHEN_HEARING, "Silent when hearing other musicians",
-                        true));
+                        true),
+                new RulePropertyDescriptor.BooleanProperty(RANDOMIZE_VELOCITY, "Randomize velocity", false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(VELOCITY_MIN, "Minimum velocity", 1, 0, 127),
+                        RANDOMIZE_VELOCITY, true, false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(VELOCITY_MAX, "Maximum velocity", 127, 0, 127),
+                        RANDOMIZE_VELOCITY, true, false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(VELOCITY, "Velocity", Musician.START_VELOCITY, 0, 127),
+                        RANDOMIZE_VELOCITY, false, false),
+                new RulePropertyDescriptor.BooleanProperty(RANDOMIZE_DURATION, "Randomize duration", false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(DURATION_MIN, "Minimum duration", 1, 1,
+                                Integer.MAX_VALUE),
+                        RANDOMIZE_DURATION, true, false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(DURATION_MAX, "Maximum duration", 4, 1,
+                                Integer.MAX_VALUE),
+                        RANDOMIZE_DURATION, true, false),
+                new RulePropertyDescriptor.ConditionalProperty(
+                        new RulePropertyDescriptor.IntProperty(DURATION, "Duration", 1, 1, Integer.MAX_VALUE),
+                        RANDOMIZE_DURATION, false, false));
     }
 }

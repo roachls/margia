@@ -63,7 +63,9 @@ public class MusicianOptionsPanel extends BorderPane {
 
         uiTab.setContent(musicianUiPanel);
         musicTab.setContent(musicPanel);
-        ruleTab.setContent(rulePanel);
+        var ruleScrollPane = new javafx.scene.control.ScrollPane(rulePanel);
+        ruleScrollPane.setFitToWidth(true);
+        ruleTab.setContent(ruleScrollPane);
 
         if (getCenter() instanceof TabPane tabPane) {
             var selectionModel = tabPane.getSelectionModel();

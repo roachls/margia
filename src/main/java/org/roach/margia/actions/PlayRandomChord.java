@@ -15,8 +15,14 @@ import org.roach.margia.model.Chord;
  * 
  * @param musician The musician
  * @param numNotes number of notes in chord
+ * @param length duration of the chord in ticks
+ * @param velocity velocity of the chord
  */
-public record PlayRandomChord(Musician musician, int numNotes) implements MusicalAction {
+public record PlayRandomChord(Musician musician, int numNotes, int length, int velocity) implements MusicalAction {
+
+    public PlayRandomChord(Musician musician, int numNotes) {
+        this(musician, numNotes, 1, Musician.START_VELOCITY);
+    }
 
     @Override
     public void perform() {
@@ -27,7 +33,7 @@ public record PlayRandomChord(Musician musician, int numNotes) implements Musica
             randomNotes.add(musician.getKey().randomNote());
             attempts++;
         }
-        var chord = new Chord(randomNotes, 1, Musician.START_VELOCITY);
+        var chord = new Chord(randomNotes, length, velocity);
         musician.getLogger().atDebug().log("{}: playing {} (requested size={})", musician.getId(), chord, numNotes);
         musician.playChord(chord);
     }
