@@ -1354,8 +1354,33 @@ public class AgentPanel extends Pane {
     private record EdgeSnapshot(int sourceId, int targetId, double idealLength) {
     }
 
+    private void restoreAddedComponents(List<MusicianComponent> components) {
+        for (var component : components) {
+            var musician = component.getMusician();
+            int id = musician.getId();
+            MusicianList.getInstance().addMusician(musician);
+            Options.getInstance().getMusicians().put(id, musician.getOptions());
+            Options.getInstance().getUiOptions().getMusicianComponents().put(id, component.getOptions());
+            musicianComponents.put(id, component);
+            component.reattach();
+            if (!nodeLayer.getChildren().contains(component)) {
+                nodeLayer.getChildren().add(component);
+            }
+            component.updateLocation();
+            component.updateAppearance();
+        }
+        numMusicians = MusicianList.getInstance().numMusicians();
+        createEdges(components);
+        lastAddedAgent.set(null);
+        lastAddedAgent.set(components.getLast());
+        calcEdges();
+        drawOverlayHUD();
+        Options.getInstance().setDirty();
+    }
+
     class AddSingleMusicianCommand implements Command {
         private final Point3D worldPos;
+        private MusicianComponent addedComponent;
 
         AddSingleMusicianCommand(Point3D worldPos) {
             this.worldPos = worldPos;
@@ -1363,6 +1388,10 @@ public class AgentPanel extends Pane {
 
         @Override
         public void execute(boolean undo) {
+            if (addedComponent != null) {
+                restoreAddedComponents(List.of(addedComponent));
+                return;
+            }
             var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
                     .map(mc -> mc.getMusician().getId()).toList();
 
@@ -1371,6 +1400,7 @@ public class AgentPanel extends Pane {
             MusicianList.getInstance().addMusician(musician);
             numMusicians = MusicianList.getInstance().numMusicians();
             var mc = addMusicianComponent(musician, worldPos);
+            addedComponent = mc;
             Options.getInstance().setDirty();
 
             if (!undo) {
@@ -2063,6 +2093,7 @@ public class AgentPanel extends Pane {
 
     class AddCircleCommand implements Command {
         private final int numToAdd;
+        private List<MusicianComponent> addedComponents;
 
         AddCircleCommand(int numToAdd) {
             this.numToAdd = numToAdd;
@@ -2072,6 +2103,10 @@ public class AgentPanel extends Pane {
         public void execute(boolean undo) {
             if (numToAdd < 3)
                 return;
+            if (addedComponents != null) {
+                restoreAddedComponents(addedComponents);
+                return;
+            }
             var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
                     .map(mc -> mc.getMusician().getId()).toList();
             var list = IntStream.range(0, numToAdd).mapToObj(_ -> Musician.newInstance()).toList();
@@ -2084,6 +2119,7 @@ public class AgentPanel extends Pane {
             }
             list.get(list.size() - 1).addPeer(list.get(0));
             var components = list.stream().map(AgentPanel.this::addMusicianComponent).toList();
+            addedComponents = components;
             createEdges(components);
             if (!undo) {
                 CommandCaretaker.pushStack(new Memento(this,
@@ -2108,6 +2144,7 @@ public class AgentPanel extends Pane {
     class AddGridCommand implements Command {
         final int numRows;
         final int numCols;
+        private List<MusicianComponent> addedComponents;
 
         public AddGridCommand(int numRows, int numCols) {
             if (numRows <= 0)
@@ -2122,6 +2159,10 @@ public class AgentPanel extends Pane {
         @Override
         @SuppressWarnings("java:S3776")
         public void execute(boolean undo) {
+            if (addedComponents != null) {
+                restoreAddedComponents(addedComponents);
+                return;
+            }
             var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
                     .map(mc -> mc.getMusician().getId()).toList();
             var list = new ArrayList<Musician>();
@@ -2155,6 +2196,7 @@ public class AgentPanel extends Pane {
                 }
             }
             var components = list.stream().map(AgentPanel.this::addMusicianComponent).toList();
+            addedComponents = components;
             createEdges(components);
             if (!undo) {
                 CommandCaretaker.pushStack(new Memento(this,
@@ -2185,6 +2227,7 @@ public class AgentPanel extends Pane {
     class AddFanCommand implements Command {
         final int levels;
         final FanDirection direction;
+        private List<MusicianComponent> addedComponents;
 
         AddFanCommand(int levels, FanDirection direction) {
             if (levels < 2 || levels > 10)
@@ -2197,6 +2240,10 @@ public class AgentPanel extends Pane {
         @Override
         @SuppressWarnings("java:S3776")
         public void execute(boolean undo) {
+            if (addedComponents != null) {
+                restoreAddedComponents(addedComponents);
+                return;
+            }
             var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
                     .map(mc -> mc.getMusician().getId()).toList();
             var num = Math.powExact(2, levels) - 1;
@@ -2218,6 +2265,7 @@ public class AgentPanel extends Pane {
                 }
             }
             var components = Arrays.stream(arr).map(AgentPanel.this::addMusicianComponent).toList();
+            addedComponents = components;
             createEdges(components);
             if (!undo) {
                 CommandCaretaker.pushStack(new Memento(this,
@@ -2228,6 +2276,7 @@ public class AgentPanel extends Pane {
 
     class AddNMusiciancCommand implements Command {
         final int n;
+        private List<MusicianComponent> addedComponents;
 
         AddNMusiciancCommand(int n) {
             if (n < 1)
@@ -2238,6 +2287,10 @@ public class AgentPanel extends Pane {
 
         @Override
         public void execute(boolean undo) {
+            if (addedComponents != null) {
+                restoreAddedComponents(addedComponents);
+                return;
+            }
             var priorSelectionIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
                     .map(mc -> mc.getMusician().getId()).toList();
 
@@ -2249,6 +2302,7 @@ public class AgentPanel extends Pane {
                 MusicianList.getInstance().addMusician(m);
             }
             var components = list.stream().map(AgentPanel.this::addMusicianComponent).toList();
+            addedComponents = components;
             createEdges(components);
             if (!undo) {
                 CommandCaretaker.pushStack(new Memento(this,
