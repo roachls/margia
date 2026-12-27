@@ -30,5 +30,5 @@
 
     <Button fx:id="startBtn" focusTraversable="false" onAction="#toggleStartStop" />
     <Button fx:id="rewindBtn" focusTraversable="false" onAction="#handleRewind" />
-    <ToggleButton fx:id="recordBtn" text="Record" onAction="#toggleRecording" />
+    <ToggleButton fx:id="recordBtn" onAction="#toggleRecording" />
 </fx:root>

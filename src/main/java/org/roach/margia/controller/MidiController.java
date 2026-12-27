@@ -58,7 +58,7 @@ public class MidiController implements ChangeListener {
     private final Map<String, Receiver> outputReceivers = new ConcurrentHashMap<>();
     private final Map<OutputChannel, Integer> instrumentProgramsByChannel = new HashMap<>();
     private final MidiFileRecorder recording = new MidiFileRecorder();
-    private AtomicReference<Path> configuredRecordingPath;
+    private final AtomicReference<Path> configuredRecordingPath = new AtomicReference<>();
     private volatile boolean recordingRequested;
     /*
      * Devices that are actually being used for input will have their

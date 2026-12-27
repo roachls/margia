@@ -75,9 +75,9 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
         pauseIcon = Icons.getButtonIcon(Icons.PAUSE);
         startBtn.setGraphic(timing.isRunning() ? pauseIcon : startIcon);
         rewindBtn.setGraphic(Icons.getButtonIcon(Icons.REWIND));
+        recordBtn.setGraphic(Icons.getButtonIcon(Icons.RECORD));
         var midiController = MidiController.getInstance();
         recordBtn.setSelected(midiController.isRecordingRequested());
-        recordBtn.setText(recordingButtonText(midiController));
 
         BooleanBinding externalTiming = Options.getInstance().getMidiOptions().usingExternalTimingProperty()
                 .and(Options.getInstance().getMidiOptions().usingExternalMidiProperty());
@@ -124,7 +124,6 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
             }
             try {
                 transport.startRecording(target);
-                recordBtn.setText(recordingButtonText(midiController));
             } catch (IOException | IllegalArgumentException exception) {
                 recordBtn.setSelected(false);
                 showRecordingError("Unable to start MIDI recording", exception);
@@ -205,13 +204,6 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
         return target;
     }
 
-    private static String recordingButtonText(MidiController midiController) {
-        if (midiController.isRecording()) {
-            return "Stop Recording";
-        }
-        return midiController.isRecordingRequested() ? "Record on Play" : "Record";
-    }
-
     private void showRecordingError(String header, Exception exception) {
         showRecordingError(header, exception.getMessage());
     }
@@ -239,7 +231,6 @@ public class TransportPanel extends HBox implements PropertyChangeListener {
                 startBtn.setGraphic(running ? pauseIcon : startIcon);
                 var midiController = MidiController.getInstance();
                 recordBtn.setSelected(midiController.isRecordingRequested());
-                recordBtn.setText(recordingButtonText(midiController));
             }
             default -> {
                 // do nothing
