@@ -251,3 +251,8 @@ MARGIA uses one unified mouse interaction mode; there are no separate Add, Selec
 - **Right-drag** or **Alt + left-drag** to rotate the view in 3D mode. These actions have no effect in 2D mode.
 - While moving in 3D, a normal drag moves Musicians left/right and up/down from the camera's perspective. **Control/Command + drag** moves them toward or away from the camera.
 - Musicians lock when a move starts and remain locked after being moved. This prevents gravity, wind, and other forces from affecting them while or after the move.
+
+#### Keyboard controls
+
+- **Tab** selects the next musician by ID, clearing any previous selection. With no musician selected, it selects the lowest ID. After the highest ID, it wraps to the lowest unselected ID.
+- **Shift+Tab** selects the previous musician by ID, clearing any previous selection. With no musician selected, it selects the highest ID. Before the lowest ID, it wraps to the highest unselected ID.

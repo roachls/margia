@@ -1086,6 +1086,11 @@ public class AgentPanel extends Pane {
         }
 
         void keyPressed(KeyEvent e) {
+            if (e.getCode() == KeyCode.TAB && !e.isControlDown() && !e.isAltDown() && !e.isMetaDown()) {
+                selectNextMusician(e.isShiftDown());
+                e.consume();
+                return;
+            }
             if (!Options.getInstance().getUiOptions().isThreeDMode()) {
                 return;
             }
@@ -1323,6 +1328,43 @@ public class AgentPanel extends Pane {
     void selectAll() {
         musicianComponents.values().forEach(mc -> mc.setSelected(true));
         notifyListenersOfSelection();
+    }
+
+    private void selectNextMusician(boolean reverse) {
+        var selectedIds = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
+                .map(mc -> mc.getMusician().getId()).toList();
+        var nextId = reverse ? findPreviousMusicianId(musicianComponents.keySet(), selectedIds)
+                : findNextMusicianId(musicianComponents.keySet(), selectedIds);
+        if (nextId.isEmpty()) {
+            return;
+        }
+        int idToSelect = nextId.getAsInt();
+        musicianComponents.values().forEach(mc -> mc.setSelected(mc.getMusician().getId() == idToSelect));
+        notifyListenersOfSelection();
+    }
+
+    static OptionalInt findNextMusicianId(Collection<Integer> musicianIds, Collection<Integer> selectedMusicianIds) {
+        var selectedIds = Set.copyOf(selectedMusicianIds);
+        if (selectedIds.isEmpty()) {
+            return musicianIds.stream().mapToInt(Integer::intValue).min();
+        }
+        int lastSelectedId = selectedIds.stream().mapToInt(Integer::intValue).max().orElseThrow();
+        var nextId = musicianIds.stream().filter(id -> id > lastSelectedId && !selectedIds.contains(id))
+                .mapToInt(Integer::intValue).min();
+        return nextId.isPresent() ? nextId
+                : musicianIds.stream().filter(id -> !selectedIds.contains(id)).mapToInt(Integer::intValue).min();
+    }
+
+    static OptionalInt findPreviousMusicianId(Collection<Integer> musicianIds, Collection<Integer> selectedMusicianIds) {
+        var selectedIds = Set.copyOf(selectedMusicianIds);
+        if (selectedIds.isEmpty()) {
+            return musicianIds.stream().mapToInt(Integer::intValue).max();
+        }
+        int firstSelectedId = selectedIds.stream().mapToInt(Integer::intValue).min().orElseThrow();
+        var previousId = musicianIds.stream().filter(id -> id < firstSelectedId && !selectedIds.contains(id))
+                .mapToInt(Integer::intValue).max();
+        return previousId.isPresent() ? previousId
+                : musicianIds.stream().filter(id -> !selectedIds.contains(id)).mapToInt(Integer::intValue).max();
     }
 
     private void notifyListenersOfSelection() {

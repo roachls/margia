@@ -65,6 +65,8 @@ public class MargiaWindow extends Stage {
             <tr><td>Ctrl+S</td><td>save</td></tr>
             <tr><td>Ctrl+O</td><td>open</td></tr>
             <tr><td>Ctrl+A</td><td>select all musicians</td></tr>
+            <tr><td>Tab</td><td>Select the next musician by ID; starts at the lowest ID if none is selected and wraps to the lowest unselected ID</td></tr>
+            <tr><td>Shift+Tab</td><td>Select the previous musician by ID; starts at the highest ID if none is selected and wraps to the highest unselected ID</td></tr>
             <tr><td>Ctrl+M</td><td>Toggle muting of selected musicians</td></tr>
             <tr><td>Ctrl+L</td><td>Toggle whether selected musicians are listening to peers</td></tr>
             <tr><td>Ctrl+Z</td><td>Undo</td></tr>
