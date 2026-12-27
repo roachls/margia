@@ -30,6 +30,7 @@ public class UiOptions {
     private final BooleanProperty threeDMode = new SimpleBooleanProperty(false);
     private final BooleanProperty showGuidelines = new SimpleBooleanProperty(false);
     private final BooleanProperty showRotationAxis = new SimpleBooleanProperty(false);
+    private final ObjectProperty<CameraOptions> cameraOptions = new SimpleObjectProperty<>(new CameraOptions());
 
     /**
      * property name of whether to show numbers
@@ -307,12 +308,35 @@ public class UiOptions {
         return showRotationAxis;
     }
 
+    /**
+     * @return the saved camera view state
+     */
+    public CameraOptions getCameraOptions() { return cameraOptions.get(); }
+
+    /**
+     * @param cameraOptions the saved camera view state
+     */
+    public void setCameraOptions(CameraOptions cameraOptions) {
+        CameraOptions nextOptions = cameraOptions == null ? new CameraOptions() : cameraOptions;
+        if (!Objects.equals(this.cameraOptions.get(), nextOptions)) {
+            this.cameraOptions.set(nextOptions);
+            Options.getInstance().setDirty();
+        }
+    }
+
+    /**
+     * @return the camera view state property
+     */
+    public ObjectProperty<CameraOptions> cameraOptionsProperty() {
+        return cameraOptions;
+    }
+
     @Override
     public int hashCode() {
-        return Objects.hash(Boolean.valueOf(animateBackground), backgroundColor.get(), edgeLength.get(),
-                Double.valueOf(gravity), maxActiveRipples.get(), musicianComponents, rippleExpansionSpeed.get(),
-                rippleScreenFraction.get(), showGuidelines.get(), showNumbers.get(), showRotationAxis.get(),
-                threeDMode.get(), Double.valueOf(windSpeed));
+        return Objects.hash(Boolean.valueOf(animateBackground), backgroundColor.get(), cameraOptions.get(),
+                edgeLength.get(), Double.valueOf(gravity), maxActiveRipples.get(), musicianComponents,
+                rippleExpansionSpeed.get(), rippleScreenFraction.get(), showGuidelines.get(), showNumbers.get(),
+                showRotationAxis.get(), threeDMode.get(), Double.valueOf(windSpeed));
     }
 
     @Override
@@ -334,6 +358,7 @@ public class UiOptions {
                 && rippleScreenFraction.get() == other.rippleScreenFraction.get()
                 && showGuidelines.get() == other.showGuidelines.get() && showNumbers.get() == other.showNumbers.get()
                 && showRotationAxis.get() == other.showRotationAxis.get()
+                && Objects.equals(cameraOptions.get(), other.cameraOptions.get())
                 && threeDMode.get() == other.threeDMode.get()
                 && Double.doubleToLongBits(windSpeed) == Double.doubleToLongBits(other.windSpeed);
     }
@@ -344,7 +369,8 @@ public class UiOptions {
                 + ", gravity=" + gravity + ", edgeLength=" + edgeLength.get() + ", windSpeed=" + windSpeed
                 + ", animateBackground=" + animateBackground + ", rippleExpansionSpeed=" + rippleExpansionSpeed.get()
                 + ", maxActiveRipples=" + maxActiveRipples.get() + ", rippleScreenFraction="
-                + rippleScreenFraction.get() + ", showRotationAxis=" + showRotationAxis.get() + "]";
+                + rippleScreenFraction.get() + ", showRotationAxis=" + showRotationAxis.get() + ", cameraOptions="
+                + cameraOptions.get() + "]";
     }
 
     /**
@@ -383,6 +409,7 @@ public class UiOptions {
         this.threeDMode.set(other.threeDMode.get());
         this.showGuidelines.set(other.showGuidelines.get());
         this.showRotationAxis.set(other.showRotationAxis.get());
+        this.cameraOptions.set(other.cameraOptions.get());
     }
 
 }

@@ -88,12 +88,14 @@ public class AgentPanel extends Pane {
     private Rectangle clipRect;
     private Timeline animationTimeline;
 
-    private static final double DEFAULT_CAMERA_Z = -950.0;
-    private static final double DEFAULT_CAMERA_PITCH = -20.0;
-    private static final double DEFAULT_CAMERA_YAW = 15.0;
+    private static final double DEFAULT_CAMERA_Z = CameraOptions.DEFAULT_ZOOM;
+    private static final double DEFAULT_CAMERA_PITCH = CameraOptions.DEFAULT_PITCH;
+    private static final double DEFAULT_CAMERA_YAW = CameraOptions.DEFAULT_YAW;
     private static final Point3D THREE_D_SWIRL_AXIS = new Point3D(0.35, 0.35, 1.0).normalize();
 
     private boolean autoOrbit = false;
+    private boolean restoringCameraOptions;
+    private boolean updatingCameraOptions;
     private Timeline cameraResetTimeline;
     private final Group boundsGuideLayer = new Group();
     private final Group rotationAxisLayer = new Group();
@@ -121,6 +123,7 @@ public class AgentPanel extends Pane {
     @FXML
     private void initialize() {
         setup3DScene();
+        setupCameraOptionsPersistence();
 
         backgroundCanvas.widthProperty().bind(widthProperty());
         backgroundCanvas.heightProperty().bind(heightProperty());
@@ -156,10 +159,8 @@ public class AgentPanel extends Pane {
         if (cameraResetTimeline != null) {
             cameraResetTimeline.stop();
         }
+        applyCameraOptions(Options.getInstance().getUiOptions().getCameraOptions());
         if (is3D) {
-            cameraRotateX.setAngle(DEFAULT_CAMERA_PITCH);
-            cameraRotateY.setAngle(DEFAULT_CAMERA_YAW);
-
             for (var mc : musicianComponents.values()) {
                 var pos = mc.getPosition();
                 if (Math.abs(pos.getZ()) < 0.01) {
@@ -170,12 +171,6 @@ public class AgentPanel extends Pane {
             }
         } else {
             autoOrbit = false;
-            cameraPivot.setTranslateX(0);
-            cameraPivot.setTranslateY(0);
-            cameraPivot.setTranslateZ(0);
-            cameraRotateX.setAngle(0);
-            cameraRotateY.setAngle(0);
-            camera.setTranslateZ(DEFAULT_CAMERA_Z);
 
             for (var mc : musicianComponents.values()) {
                 var pos = mc.getPosition();
@@ -183,6 +178,74 @@ public class AgentPanel extends Pane {
                 mc.setVelocity(mc.getVelocity().getX(), mc.getVelocity().getY(), 0.0);
                 mc.updateLocation();
             }
+        }
+    }
+
+    private void setupCameraOptionsPersistence() {
+        var uiOptions = Options.getInstance().getUiOptions();
+        cameraPivot.translateXProperty().addListener((_, _, _) -> saveCameraOptions());
+        cameraPivot.translateYProperty().addListener((_, _, _) -> saveCameraOptions());
+        cameraPivot.translateZProperty().addListener((_, _, _) -> saveCameraOptions());
+        cameraRotateX.angleProperty().addListener((_, _, _) -> saveCameraOptions());
+        cameraRotateY.angleProperty().addListener((_, _, _) -> saveCameraOptions());
+        camera.translateZProperty().addListener((_, _, _) -> saveCameraOptions());
+        uiOptions.cameraOptionsProperty().addListener((_, _, newOptions) -> {
+            if (!updatingCameraOptions && newOptions != null) {
+                applyCameraOptions(newOptions);
+            }
+        });
+    }
+
+    private void saveCameraOptions() {
+        var uiOptions = Options.getInstance().getUiOptions();
+        if (restoringCameraOptions) {
+            return;
+        }
+
+        CameraOptions savedOptions = new CameraOptions();
+        savedOptions.setPivotPosition(new Point3D(cameraPivot.getTranslateX(), cameraPivot.getTranslateY(),
+                uiOptions.isThreeDMode() ? cameraPivot.getTranslateZ()
+                        : uiOptions.getCameraOptions().getPivotPosition().getZ()));
+        if (uiOptions.isThreeDMode()) {
+            savedOptions.setPitch(cameraRotateX.getAngle());
+            savedOptions.setYaw(cameraRotateY.getAngle());
+            savedOptions.setZoom(camera.getTranslateZ());
+        } else {
+            savedOptions.setPitch(uiOptions.getCameraOptions().getPitch());
+            savedOptions.setYaw(uiOptions.getCameraOptions().getYaw());
+            savedOptions.setZoom(camera.getTranslateZ());
+        }
+
+        updatingCameraOptions = true;
+        try {
+            uiOptions.setCameraOptions(savedOptions);
+        } finally {
+            updatingCameraOptions = false;
+        }
+    }
+
+    private void applyCameraOptions(CameraOptions options) {
+        if (options == null) {
+            return;
+        }
+        restoringCameraOptions = true;
+        try {
+            Point3D pivot = options.getPivotPosition();
+            cameraPivot.setTranslateX(pivot.getX());
+            cameraPivot.setTranslateY(pivot.getY());
+            if (Options.getInstance().getUiOptions().isThreeDMode()) {
+                cameraPivot.setTranslateZ(pivot.getZ());
+                cameraRotateX.setAngle(options.getPitch());
+                cameraRotateY.setAngle(options.getYaw());
+                camera.setTranslateZ(options.getZoom());
+            } else {
+                cameraPivot.setTranslateZ(0.0);
+                cameraRotateX.setAngle(0.0);
+                cameraRotateY.setAngle(0.0);
+                camera.setTranslateZ(options.getZoom());
+            }
+        } finally {
+            restoringCameraOptions = false;
         }
     }
 
@@ -209,7 +272,7 @@ public class AgentPanel extends Pane {
         // Orbital camera rig centered at (0, 0, 0)
         camera.setNearClip(1.0);
         camera.setFarClip(6000.0);
-        camera.setTranslateZ(-950.0);
+        camera.setTranslateZ(DEFAULT_CAMERA_Z);
         cameraPivot.getTransforms().addAll(cameraRotateY, cameraRotateX);
         cameraPivot.getChildren().add(camera);
         worldRoot.getChildren().add(cameraPivot);
