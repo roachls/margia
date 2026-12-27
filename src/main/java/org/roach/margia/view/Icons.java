@@ -41,6 +41,7 @@ public class Icons {
     public static final String OPTIONS = "options";
     public static final String PASTE = "paste";
     public static final String PAUSE = "pause";
+    public static final String RECORD = "record";
     public static final String REWIND = "rewind";
     public static final String SAVE = "save";
     public static final String SELECT = "select";
@@ -59,7 +60,7 @@ public class Icons {
             LARGE_ICONS.put(key, createImage(key, TOOLBAR_ICON_SIZE));
             SMALL_ICONS.put(key, createImage(key, MENU_ICON_SIZE));
         }
-        for (var key : new String[] { PAUSE, START, REWIND }) {
+        for (var key : new String[] { PAUSE, START, RECORD, REWIND }) {
             HUGE_ICONS.put(key, createImage(key, 25));
         }
     }

@@ -398,6 +398,46 @@ public class MargiaWindow extends Stage {
     }
 
     @FXML
+    private void onSetMidiRecordingFileClicked() {
+        var midiController = MidiController.getInstance();
+        if (midiController.isRecording()) {
+            showErrorAlert("MIDI recording in progress", "Stop the current recording before changing its file.");
+            return;
+        }
+        var chooser = new FileChooser();
+        chooser.setTitle("Set MIDI Recording File");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("MIDI files (*.mid, *.midi)", "*.mid", "*.midi"));
+        Path initialPath = midiController.getRecordingPath();
+        if (initialPath == null) {
+            initialPath = midiController.getDefaultRecordingPath();
+        }
+        Path initialDirectory = initialPath == null ? Options.getInstance().getSaveDir() : initialPath.getParent();
+        if (initialDirectory != null && Files.isDirectory(initialDirectory)) {
+            chooser.setInitialDirectory(initialDirectory.toFile());
+        }
+        chooser.setInitialFileName(initialPath == null ? "recording.mid" : initialPath.getFileName().toString());
+        File selectedFile = chooser.showSaveDialog(this);
+        if (selectedFile == null) {
+            return;
+        }
+        Path selectedPath = ensureMidiExtension(selectedFile.toPath());
+        try {
+            midiController.setRecordingPath(selectedPath);
+        } catch (IllegalStateException exception) {
+            showErrorAlert("Unable to set MIDI recording file", exception.getMessage());
+        }
+    }
+
+    private static Path ensureMidiExtension(Path path) {
+        String fileName = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (!fileName.endsWith(".mid") && !fileName.endsWith(".midi")) {
+            return path.resolveSibling(path.getFileName() + ".mid");
+        }
+        return path;
+    }
+
+    @FXML
     private void onExitClicked() {
         handleExitRequest();
     }
