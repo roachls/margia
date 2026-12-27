@@ -82,6 +82,7 @@ public class JavaFxMain extends Application {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             timing.stop();
             transport.stop();
+            transport.close();
             MidiController.getInstance().close();
         }));
 

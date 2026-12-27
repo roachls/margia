@@ -4,11 +4,13 @@ import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 import org.roach.margia.controller.timing.TimingSource;
 import org.roach.margia.model.Length;
+import org.roach.margia.model.MusicTimingModel;
 import org.roach.margia.model.MusicianList;
 import org.roach.margia.storage.Options;
 import org.slf4j.Logger;
@@ -48,6 +50,7 @@ public class Transport {
     private long tick = 1;
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private final Map<Long, Runnable> tickActions = new ConcurrentHashMap<>();
+    private final Map<Musician, ExecutorService> musicianExecutors = new HashMap<>();
     private int tickLength;
     private int currentClockPulse = 1;
     private int beatNum = 1;
@@ -169,14 +172,7 @@ public class Transport {
                     logger.atDebug().setMessage("Transport playing tick action {}").addArgument(tick).log();
                     action.run();
                 }
-                // each musician calculate their next action
-                for (var m : MusicianList.getInstance().getMusicians().entrySet()) {
-                    m.getValue().calculateAction(tick);
-                }
-                // each musician perform the action they just calculated
-                for (var m : MusicianList.getInstance().getMusicians().entrySet()) {
-                    m.getValue().doAction();
-                }
+                dispatchMusicianActions();
                 // controller actually play notes from each musician
                 MidiController.getInstance().playChordsThisTick();
             }
@@ -200,6 +196,84 @@ public class Transport {
         } catch (Exception e) {
             logger.atError().setCause(e).setMessage("Error in Transport#receiveClockPulse").log();
         }
+    }
+
+    private void dispatchMusicianActions() {
+        var musicians = List.copyOf(MusicianList.getInstance().getMusicians().values());
+        if (Options.getInstance().getMusicOptions().getTimingModel() == MusicTimingModel.TICK_DRIVEN) {
+            shutdownMusicianExecutors();
+            for (var musician : musicians) {
+                musician.calculateAction(tick);
+            }
+            for (var musician : musicians) {
+                musician.doAction();
+            }
+            return;
+        }
+
+        synchronized (musicianExecutors) {
+            musicianExecutors.keySet().removeIf(musician -> {
+                if (!musicians.contains(musician)) {
+                    musicianExecutors.get(musician).shutdown();
+                    return true;
+                }
+                return false;
+            });
+            for (var musician : musicians) {
+                musicianExecutors.computeIfAbsent(musician, m -> Executors.newSingleThreadExecutor(
+                        Thread.ofVirtual().name("Musician-" + m.getId() + "-", 0).factory()));
+            }
+        }
+
+        runForMusicians(musicians, musician -> musician.calculateAction(tick));
+        runForMusicians(musicians, Musician::doAction);
+    }
+
+    private void runForMusicians(List<Musician> musicians, Consumer<Musician> action) {
+        var futures = new ArrayList<Future<?>>();
+        for (var musician : musicians) {
+            futures.add(musicianExecutors.get(musician).submit(() -> action.accept(musician)));
+        }
+        Throwable failure = null;
+        boolean interrupted = false;
+        for (var future : futures) {
+            while (true) {
+                try {
+                    future.get();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                } catch (ExecutionException e) {
+                    if (failure == null) {
+                        failure = e.getCause();
+                    } else {
+                        failure.addSuppressed(e.getCause());
+                    }
+                    break;
+                }
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for musician actions");
+        }
+        if (failure != null) {
+            throw new IllegalStateException("Musician action failed", failure);
+        }
+    }
+
+    private void shutdownMusicianExecutors() {
+        synchronized (musicianExecutors) {
+            musicianExecutors.values().forEach(ExecutorService::shutdown);
+            musicianExecutors.clear();
+        }
+    }
+
+    /**
+     * Shut down any per-musician workers when the application exits.
+     */
+    public void close() {
+        shutdownMusicianExecutors();
     }
 
     /**

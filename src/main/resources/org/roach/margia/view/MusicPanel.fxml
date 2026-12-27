@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
+<?import javafx.scene.control.ComboBox?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Spinner?>
 <?import javafx.scene.control.SpinnerValueFactory.IntegerSpinnerValueFactory?>
@@ -20,6 +21,7 @@
         </columnConstraints>
         <rowConstraints>
             <RowConstraints />
+            <RowConstraints />
         </rowConstraints>
 
         <Label text="Max Queue Size" labelFor="$maxQueueSize" GridPane.columnIndex="0" GridPane.rowIndex="0" />
@@ -28,5 +30,9 @@
                 <SpinnerValueFactory.IntegerSpinnerValueFactory min="1" max="120" amountToStepBy="1" />
             </valueFactory>
         </Spinner>
+
+        <Label text="Timing Model" labelFor="$timingModel" GridPane.columnIndex="0" GridPane.rowIndex="1" />
+        <ComboBox fx:id="timingModel" id="Timing Model" maxWidth="1.7976931348623157E308"
+                  GridPane.columnIndex="1" GridPane.rowIndex="1" />
     </GridPane>
 </fx:root>

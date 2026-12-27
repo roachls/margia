@@ -248,11 +248,12 @@ public final class MidiFileRecorder {
         lastWrittenTick = eventTick;
     }
 
-    private void writeVariableLength(long value) throws IOException {
-        int buffer = (int) (value & 0x7f);
-        while ((value >>= 7) > 0) {
+    private void writeVariableLength(final long value) throws IOException {
+        long valueLocal = value;
+        int buffer = (int) (valueLocal & 0x7f);
+        while ((valueLocal >>= 7) > 0) {
             buffer <<= 8;
-            buffer |= (int) (value & 0x7f) | 0x80;
+            buffer |= (int) (valueLocal & 0x7f) | 0x80;
         }
         while (true) {
             output.writeByte(buffer);

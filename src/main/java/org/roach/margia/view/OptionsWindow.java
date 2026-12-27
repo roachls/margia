@@ -336,6 +336,7 @@ class OptionsWindow extends BorderPane {
             midiPanel.depthController.getValueFactory().setValue(options.getMidiOptions().getDepthController());
             midiPanel.depthWithRelativeLocations.setSelected(options.getMidiOptions().isDepthWithRelativeLocations());
             globalMusicPanel.maxQueueSize.getValueFactory().setValue(options.getMusicOptions().getMaxQueueSize());
+            globalMusicPanel.timingModel.setValue(options.getMusicOptions().getTimingModel());
             initDefaultOptionsNode();
         });
     }

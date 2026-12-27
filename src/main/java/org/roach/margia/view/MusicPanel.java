@@ -3,10 +3,12 @@ package org.roach.margia.view;
 import java.io.IOException;
 
 import org.roach.margia.model.MusicOptions;
+import org.roach.margia.model.MusicTimingModel;
 import org.roach.margia.storage.Options;
 
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Spinner;
 import javafx.scene.layout.VBox;
 
@@ -18,6 +20,8 @@ public class MusicPanel extends VBox {
 
     @FXML
     Spinner<Integer> maxQueueSize;
+    @FXML
+    ComboBox<MusicTimingModel> timingModel;
 
     /**
      * Constructor
@@ -37,10 +41,17 @@ public class MusicPanel extends VBox {
     @FXML
     private void initialize() {
         maxQueueSize.getValueFactory().setValue(MusicOptions.DEFAULT_MAX_QUEUE_SIZE);
+        timingModel.getItems().setAll(MusicTimingModel.values());
+        timingModel.setValue(Options.getInstance().getMusicOptions().getTimingModel());
 
         maxQueueSize.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
                 Options.getInstance().getMusicOptions().setMaxQueueSize(newVal);
+            }
+        });
+        timingModel.valueProperty().addListener((_, _, newVal) -> {
+            if (newVal != null) {
+                Options.getInstance().getMusicOptions().setTimingModel(newVal);
             }
         });
     }
