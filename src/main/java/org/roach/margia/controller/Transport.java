@@ -47,7 +47,8 @@ public class Transport {
      */
     public static final String RUNNING_PROPERTY = "running";
 
-    private long tick = 1;
+    private volatile long tick = 1;
+    private volatile boolean dispatchingMusicianActions;
     private final Logger logger = LoggerFactory.getLogger(getClass());
     private final Map<Long, Runnable> tickActions = new ConcurrentHashMap<>();
     private final Map<Musician, ExecutorService> musicianExecutors = new HashMap<>();
@@ -105,6 +106,11 @@ public class Transport {
      * @return the number of the latest tick
      */
     public long getTick() { return this.tick; }
+
+    /**
+     * @return the tick when musicians will next process incoming events
+     */
+    public long getNextMusicianTick() { return dispatchingMusicianActions ? tick + 1 : tick; }
 
     /**
      * @return the length of a tick in milliseconds
@@ -199,6 +205,15 @@ public class Transport {
     }
 
     private void dispatchMusicianActions() {
+        dispatchingMusicianActions = true;
+        try {
+            dispatchMusicianActionsForCurrentTick();
+        } finally {
+            dispatchingMusicianActions = false;
+        }
+    }
+
+    private void dispatchMusicianActionsForCurrentTick() {
         var musicians = List.copyOf(MusicianList.getInstance().getMusicians().values());
         if (Options.getInstance().getMusicOptions().getTimingModel() == MusicTimingModel.TICK_DRIVEN) {
             shutdownMusicianExecutors();

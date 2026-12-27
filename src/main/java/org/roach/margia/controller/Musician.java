@@ -3,6 +3,8 @@ package org.roach.margia.controller;
 import java.beans.*;
 import java.util.*;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 
 import javax.swing.event.ChangeEvent;
@@ -29,6 +31,14 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      */
     public static final String LAST_CHORD_PROPERTY = "lastNote";
     /**
+     * Property fired when a received note begins playing immediately
+     */
+    public static final String RECEIVED_NOTE_ON_PROPERTY = "receivedNoteOn";
+    /**
+     * Property fired when a note is released
+     */
+    public static final String RECEIVED_NOTE_OFF_PROPERTY = "receivedNoteOff";
+    /**
      * Minimum velocity a note may be played at
      */
     public static final int MIN_VELOCITY = 0;
@@ -47,12 +57,19 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     private int id;
     private final MidiController controller;
     private final BlockingQueue<MusicianMessage> messageQueue = new LinkedBlockingQueue<>();
+    private final Queue<ScheduledChordMessage> pendingChordMessages = new ConcurrentLinkedQueue<>();
+    private final Map<UUID, ActiveChord> activeChords = new ConcurrentHashMap<>();
+    private final Queue<CompletedNote> completedNotes = new ConcurrentLinkedQueue<>();
     private final List<Musician> peers = new ArrayList<>();
+    private record ScheduledChordMessage(MusicianMessage message, long deliveryTick) {}
+    private record ActiveChord(ChordOn chordOn, int outputNote, long recordingPulse) {}
+    private record CompletedNote(int note, int length, int velocity) {}
+    private record ChordCharacteristics(int length, int velocity) {}
     private AbstractMusicianRule rule;
     private int chordsIvePlayed;
     private Chord myLastChord;
     private final Logger logger = LoggerFactory.getLogger(getClass());
-    private long currentTick;
+    private volatile long currentTick;
     private long nextPlayableTick;
     private final PropertyChangeSupport propertyChange;
     private MusicianOptions musicianOptions;
@@ -162,7 +179,7 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             logger.atDebug().setMessage("{}: playing chord {} on channel {}").addArgument(id).addArgument(chord)
                     .addArgument(musicianOptions.getChannel()).log();
             controller.playChord(musicianOptions.getDeviceName(), musicianOptions.getChannel(), adjustedChord,
-                    musicianOptions.getInstrumentProgram());
+                    musicianOptions.getInstrumentProgram(), () -> fireNoteOff(chord));
         }
         nextPlayableTick = currentTick + chord.getLength();
         propertyChange.firePropertyChange(LAST_CHORD_PROPERTY, myLastChord, chord);
@@ -170,6 +187,53 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         chordsIvePlayed++;
         // pass on actual note received, not note played
         sendMessageToPeers(chord);
+    }
+
+    /**
+     * Immediately send a received note to this musician's configured output device.
+     *
+     * @param note     incoming MIDI note
+     * @param velocity incoming MIDI velocity
+     * @return the adjusted note sent to the output, or {@link Note#REST} if muted or out of range
+     */
+    public int playReceivedNoteOn(int note, int velocity) {
+        if (musicianOptions.isMuted())
+            return Note.REST;
+        var adjustedChord = adjustChordToRangeAndKey(new Chord(Set.of(note), 1, velocity));
+        int outputNote = adjustedChord.getNotes().iterator().next();
+        if (outputNote != Note.REST) {
+            controller.playNoteOn(musicianOptions.getDeviceName(), musicianOptions.getChannel(), outputNote,
+                    adjustedChord.getVelocity(), musicianOptions.getInstrumentProgram());
+            propertyChange.firePropertyChange(RECEIVED_NOTE_ON_PROPERTY, null,
+                    new Chord(Set.of(outputNote), 1, adjustedChord.getVelocity()));
+        }
+        return outputNote;
+    }
+
+    /**
+     * Immediately release a note previously sent by {@link #playReceivedNoteOn(int, int)}.
+     *
+     * @param note adjusted MIDI note returned by {@code playReceivedNoteOn}
+     */
+    public void stopReceivedNote(int note) {
+        if (note != Note.REST) {
+            controller.playNoteOff(musicianOptions.getDeviceName(), musicianOptions.getChannel(), note);
+            fireNoteOff(new Chord(Set.of(note), 1, 0));
+        }
+    }
+
+    private void fireNoteOff(Chord chord) {
+        propertyChange.firePropertyChange(RECEIVED_NOTE_OFF_PROPERTY, null, chord);
+    }
+
+    /**
+     * Update this musician for a chord already output in real time.
+     *
+     * @param chord completed received chord
+     */
+    public void completeReceivedChord(Chord chord) {
+        myLastChord = chord;
+        chordsIvePlayed++;
     }
 
     /**
@@ -206,6 +270,8 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
      */
     public void calculateAction(long tick) {
         this.currentTick = tick;
+        processPendingChordMessages(tick);
+        enqueueCompletedChords();
         logger.atDebug().setMessage("{}: tick={} calculateAction").addArgument(id).addArgument(tick).log();
         if (rule != null)
             rule.calculateAction(tick);
@@ -221,10 +287,77 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
             rule.doAction();
     }
 
+    private void processPendingChordMessages(long tick) {
+        ScheduledChordMessage scheduledMessage;
+        while ((scheduledMessage = pendingChordMessages.peek()) != null
+                && scheduledMessage.deliveryTick() <= tick) {
+            pendingChordMessages.poll();
+            if (scheduledMessage.message() instanceof ChordOn chordOn) {
+                if (!musicianOptions.isListening())
+                    continue;
+                int outputNote = playReceivedNoteOn(chordOn.note(), chordOn.velocity());
+                long recordingPulse = controller.getRecordingClockPulse();
+                activeChords.put(chordOn.eventId(), new ActiveChord(chordOn, outputNote, recordingPulse));
+                sendMessageToPeers(chordOn);
+            } else if (scheduledMessage.message() instanceof ChordOff chordOff) {
+                var activeChord = activeChords.remove(chordOff.eventId());
+                if (activeChord == null)
+                    continue;
+                stopReceivedNote(activeChord.outputNote());
+                sendMessageToPeers(chordOff);
+                int length = Math.toIntExact(Math.max(1, chordOff.tick() - activeChord.chordOn().tick()));
+                if (activeChord.outputNote() >= 0) {
+                    controller.recordReceivedNote(musicianOptions.getDeviceName(), musicianOptions.getChannel(),
+                            activeChord.outputNote(), length, activeChord.chordOn().velocity(),
+                            musicianOptions.getInstrumentProgram(), activeChord.recordingPulse());
+                }
+                completedNotes.add(new CompletedNote(activeChord.chordOn().note(), length,
+                        activeChord.chordOn().velocity()));
+            }
+        }
+    }
+
+    private void enqueueCompletedChords() {
+        var notesByCharacteristics = new LinkedHashMap<ChordCharacteristics, Set<Integer>>();
+        CompletedNote completedNote;
+        while ((completedNote = completedNotes.poll()) != null) {
+            var characteristics = new ChordCharacteristics(completedNote.length(), completedNote.velocity());
+            notesByCharacteristics.computeIfAbsent(characteristics, _ -> new LinkedHashSet<>())
+                    .add(completedNote.note());
+        }
+        for (var entry : notesByCharacteristics.entrySet()) {
+            var characteristics = entry.getKey();
+            enqueueChord(new Chord(entry.getValue(), characteristics.length(), characteristics.velocity()));
+        }
+    }
+
+    private void enqueueChord(Chord chord) {
+        var offerSuccess = messageQueue.offer(chord);
+        if (offerSuccess) {
+            logger.atDebug().setMessage("{}: heard {}, queue size = {}").addArgument(id).addArgument(chord)
+                    .addArgument(messageQueue::size).log();
+            if (messageQueue.size() > Options.getInstance().getMusicOptions().getMaxQueueSize()) {
+                logger.atDebug().setMessage("{}: pulling old message to make room for new").addArgument(id);
+                messageQueue.poll();
+            }
+        } else {
+            logger.atWarn().setMessage("{}: Unable to add note to queue (out of memory?)").addArgument(id).log();
+        }
+    }
+
     /**
-     * @param message receive a note and place it on the message queue
+     * Receives a chord or paired live note event. Completed live events are adapted
+     * to legacy chords before being placed on the rule message queue.
+     *
+     * @param message message received from another musician
      */
     public void receiveMessage(MusicianMessage message) {
+        if (message instanceof ChordOn || message instanceof ChordOff) {
+            if (message instanceof ChordOn && !musicianOptions.isListening())
+                return;
+            pendingChordMessages.add(new ScheduledChordMessage(message, Transport.instance().getNextMusicianTick()));
+            return;
+        }
         if (!musicianOptions.isListening())
             return;
         if (message instanceof ToggleMuteMessage) {
@@ -236,23 +369,8 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
         } else if (message instanceof ChangeKeyMessage(String keyName)) {
             this.musicianOptions.setKeyName(keyName);
         }
-        if (!(message instanceof Chord))
-            return;
-        var offerSuccess = this.messageQueue.offer(message);
-        if (offerSuccess) {
-            if (message instanceof Chord heardChord)
-                logger.atDebug().setMessage("{}: heard {}, queue size = {}").addArgument(id).addArgument(heardChord)
-                        .addArgument(messageQueue::size).log();
-            else
-                logger.atDebug().setMessage("{}: received message: {}").addArgument(id).addArgument(() -> message)
-                        .log();
-            if (messageQueue.size() > Options.getInstance().getMusicOptions().getMaxQueueSize()) {
-                logger.atDebug().setMessage("{}: pulling old message to make room for new").addArgument(id);
-                messageQueue.poll();
-            }
-        } else {
-            logger.atWarn().setMessage("{}: Unable to add note to queue (out of memory?)").addArgument(id).log();
-        }
+        if (message instanceof Chord chord)
+            enqueueChord(chord);
     }
 
     /**
@@ -452,6 +570,9 @@ public class Musician implements PropertyChangeEmitter, PropertyChangeListener, 
     public void propertyChange(PropertyChangeEvent evt) {
         if (Transport.RESET_PROPERTY.equals(evt.getPropertyName())) {
             messageQueue.clear();
+            pendingChordMessages.clear();
+            activeChords.clear();
+            completedNotes.clear();
             myLastChord = null;
             nextPlayableTick = Math.max(0, nextPlayableTick - currentTick);
             currentTick = 0;

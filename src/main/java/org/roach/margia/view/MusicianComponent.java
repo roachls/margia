@@ -2,6 +2,8 @@ package org.roach.margia.view;
 
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -68,6 +70,7 @@ public class MusicianComponent extends Group implements PropertyChangeListener {
     private final PositionChangeListener positionListener = new PositionChangeListener();
 
     private BiConsumer<MusicianComponent, Color> onNotePlayedCallback;
+    private final Map<Integer, Integer> activeNotes = new HashMap<>();
     private Timeline fadeTimeline;
 
     /**
@@ -201,49 +204,84 @@ public class MusicianComponent extends Group implements PropertyChangeListener {
     @SuppressWarnings({ "java:S3776", "java:S1301" })
     public void propertyChange(PropertyChangeEvent evt) {
         Platform.runLater(() -> {
-            var brightness = new AtomicReference<>(1.0);
             switch (evt.getPropertyName()) {
-            case Musician.LAST_CHORD_PROPERTY -> {
+            case Musician.LAST_CHORD_PROPERTY, Musician.RECEIVED_NOTE_ON_PROPERTY -> {
                 Chord chord = (Chord) evt.getNewValue();
-                if (fadeTimeline != null) {
-                    fadeTimeline.stop();
-                }
-                if (Musician.REST.equals(chord)) {
-                    this.color = Color.BLACK;
-                    updateAppearance();
-                } else {
-                    double hueDegrees = (chord.averageNote() / 127.0) * 360.0;
-                    double normalizedSaturation = Math.clamp(chord.getVelocity() / 127.0, 0.0, 1.0);
-
-                    var noteInfoMillis = tickLengthMillis * chord.getLength();
-                    var delayMillis = Math.max(1.0, 1000.0 / noteInfoMillis);
-                    var brightnessOffset = 1.0 / noteInfoMillis;
-                    brightness.set(1.0);
-
-                    fadeTimeline = new Timeline(new KeyFrame(Duration.millis(delayMillis), _ -> {
-                        double currentBrightness = brightness.get();
-                        color = Color.hsb(hueDegrees, normalizedSaturation, currentBrightness);
-                        updateAppearance();
-                        if (currentBrightness <= 0.0) {
-                            fadeTimeline.stop();
-                        } else {
-                            brightness.set(Math.max(0.0, currentBrightness - brightnessOffset));
-                        }
-                    }));
-                    fadeTimeline.setCycleCount(Animation.INDEFINITE);
+                showNoteOn(chord);
+                if (Musician.LAST_CHORD_PROPERTY.equals(evt.getPropertyName())
+                        && (musician.isMuted() || musician.getOptions().getDeviceName() == null)) {
+                    var delayMillis = Math.max(1, tickLengthMillis * chord.getLength());
+                    fadeTimeline = new Timeline(new KeyFrame(Duration.millis(delayMillis),
+                            _ -> showNoteOff(chord)));
                     fadeTimeline.play();
-
-                    if (onNotePlayedCallback != null && !this.getMusician().isMuted()) {
-                        var rippleColor = Color.hsb(hueDegrees, Math.max(0.65, normalizedSaturation), 1.0);
-                        onNotePlayedCallback.accept(this, rippleColor);
-                    }
                 }
             }
+            case Musician.RECEIVED_NOTE_OFF_PROPERTY -> showNoteOff((Chord) evt.getNewValue());
             default -> {
                 // do nothing
             }
             }
         });
+    }
+
+    private void showNoteOn(Chord chord) {
+        if (fadeTimeline != null) {
+            fadeTimeline.stop();
+        }
+        if (Musician.REST.equals(chord)) {
+            activeNotes.clear();
+            color = Color.BLACK;
+            updateAppearance();
+            return;
+        }
+
+        chord.getNotes().forEach(note -> activeNotes.merge(note, 1, Integer::sum));
+        double hueDegrees = (chord.averageNote() / 127.0) * 360.0;
+        double normalizedSaturation = Math.clamp(chord.getVelocity() / 127.0, 0.0, 1.0);
+        color = Color.hsb(hueDegrees, normalizedSaturation, 1.0);
+        updateAppearance();
+
+        if (onNotePlayedCallback != null && !musician.isMuted()) {
+            var rippleColor = Color.hsb(hueDegrees, Math.max(0.65, normalizedSaturation), 1.0);
+            onNotePlayedCallback.accept(this, rippleColor);
+        }
+    }
+
+    private void showNoteOff(Chord chord) {
+        chord.getNotes().forEach(note -> activeNotes.computeIfPresent(note,
+                (_, count) -> count == 1 ? null : count - 1));
+        if (activeNotes.isEmpty()) {
+            startFadeToBlack();
+        }
+    }
+
+    private void startFadeToBlack() {
+        if (fadeTimeline != null) {
+            fadeTimeline.stop();
+        }
+        double startingBrightness = color.getBrightness();
+        if (startingBrightness == 0.0) {
+            return;
+        }
+        double hueDegrees = color.getHue();
+        double saturation = color.getSaturation();
+        var brightness = new AtomicReference<>(startingBrightness);
+        double brightnessOffset = startingBrightness / 30.0;
+        fadeTimeline = new Timeline(new KeyFrame(Duration.millis(1000.0 / 30.0), _ -> {
+            double currentBrightness = brightness.get();
+            if (currentBrightness <= brightnessOffset) {
+                color = Color.BLACK;
+                updateAppearance();
+                fadeTimeline.stop();
+            } else {
+                currentBrightness -= brightnessOffset;
+                brightness.set(currentBrightness);
+                color = Color.hsb(hueDegrees, saturation, currentBrightness);
+                updateAppearance();
+            }
+        }));
+        fadeTimeline.setCycleCount(Animation.INDEFINITE);
+        fadeTimeline.play();
     }
 
     void setOnNotePlayedCallback(BiConsumer<MusicianComponent, Color> callback) {

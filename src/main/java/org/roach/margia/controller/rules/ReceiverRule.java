@@ -1,22 +1,22 @@
 package org.roach.margia.controller.rules;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 import javax.sound.midi.ShortMessage;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 
-import org.roach.margia.actions.PlayChord;
 import org.roach.margia.controller.MidiController;
 import org.roach.margia.controller.MidiController.MidiReceiver;
 import org.roach.margia.model.Chord;
+import org.roach.margia.model.ChordOff;
+import org.roach.margia.model.ChordOn;
 import org.roach.margia.model.RuleOptions;
 import org.roach.margia.storage.Options;
 import org.roach.margia.view.ChangeEmitter.ChangeSource;
 
 /**
- * Receives and enqueues messages from an external MIDI controller
+ * Receives external MIDI note events, plays them immediately, and relays their on/off events to peers.
  */
 public class ReceiverRule extends AbstractMusicianRule implements MidiReceiver, ChangeListener {
     /**
@@ -26,16 +26,28 @@ public class ReceiverRule extends AbstractMusicianRule implements MidiReceiver, 
 
     private String deviceName;
 
-    private final List<Integer> notesThisTick = new ArrayList<>();
-    private int latestVelocity;
+    private final Map<Integer, NoteOn> notesOn = new HashMap<>();
+    private final List<ReceivedNote> notesThisTick = new ArrayList<>();
+
+    private record NoteOn(UUID eventId, long tick, int velocity, int outputNote, long recordingPulse) {}
+    private record ReceivedNote(int note, int length, int velocity) {}
+    private record ChordCharacteristics(int length, int velocity) {}
 
     @Override
-    public void calculateAction(long tick) {
+    public synchronized void calculateAction(long tick) {
         if (!notesThisTick.isEmpty()) {
-            // gather up all notes received during this tick into a chord
-            var chord = new Chord(notesThisTick.stream().collect(Collectors.toSet()), 1, latestVelocity);
-            logger.atTrace().log("{}: Playing chord {}", musician.getCurrentTick(), chord);
-            actionsToTake.add(new PlayChord(musician, chord));
+            var notesByCharacteristics = new LinkedHashMap<ChordCharacteristics, Set<Integer>>();
+            for (var receivedNote : notesThisTick) {
+                var characteristics = new ChordCharacteristics(receivedNote.length(), receivedNote.velocity());
+                notesByCharacteristics.computeIfAbsent(characteristics, _ -> new LinkedHashSet<>())
+                        .add(receivedNote.note());
+            }
+            for (var entry : notesByCharacteristics.entrySet()) {
+                var characteristics = entry.getKey();
+                var chord = new Chord(entry.getValue(), characteristics.length(), characteristics.velocity());
+                logger.atTrace().log("{}: Completing received chord {}", musician.getCurrentTick(), chord);
+                actionsToTake.add(() -> musician.completeReceivedChord(chord));
+            }
         }
         notesThisTick.clear();
     }
@@ -77,23 +89,50 @@ public class ReceiverRule extends AbstractMusicianRule implements MidiReceiver, 
 
     /**
      * This method could be called at any time during a tick because it is dependent
-     * on a human musician, so we add the note to a list to be concatenated later by
-     * {@link #calculateAction(long)}.
+     * on a human musician. Note-on/off events are relayed immediately; completed notes
+     * are grouped later by {@link #calculateAction(long)} for local chord state.
      */
     @Override
-    public void receive(ShortMessage message) {
+    public synchronized void receive(ShortMessage message) {
         if (message.getChannel() != musician.getChannel())
             return;
-        if (message.getCommand() == ShortMessage.NOTE_OFF) {
+        if (message.getCommand() == ShortMessage.NOTE_ON) {
             var note = message.getData1();
             var velocity = message.getData2();
-            logger.atTrace().log("{}: Received NOTE_OFF note={}, velocity={}", musician.getCurrentTick(), note,
+            logger.atTrace().log("{}: Received NOTE_ON note={}, velocity={}", musician.getCurrentTick(), note,
                     velocity);
-            notesThisTick.add(note);
-        } else if (message.getCommand() == ShortMessage.NOTE_ON) {
-            // we use velocity of NOTE_ON
-            this.latestVelocity = message.getData2();
-            logger.atTrace().log("{}: Received NOTE_ON velocity={}", musician.getCurrentTick(), message.getData2());
+            if (velocity == 0) {
+                completeNote(note);
+            } else {
+                long tick = musician.getCurrentTick();
+                var eventId = UUID.randomUUID();
+                int outputNote = musician.playReceivedNoteOn(note, velocity);
+                long recordingPulse = MidiController.getInstance().getRecordingClockPulse();
+                notesOn.put(note, new NoteOn(eventId, tick, velocity, outputNote, recordingPulse));
+                musician.sendMessageToPeers(new ChordOn(eventId, note, velocity, tick));
+            }
+        } else if (message.getCommand() == ShortMessage.NOTE_OFF) {
+            var note = message.getData1();
+            logger.atTrace().log("{}: Received NOTE_OFF note={}, velocity={}", musician.getCurrentTick(), note,
+                    message.getData2());
+            completeNote(note);
+        }
+    }
+
+    private void completeNote(int note) {
+        var noteOn = notesOn.remove(note);
+        if (noteOn != null) {
+            long tick = musician.getCurrentTick();
+            musician.stopReceivedNote(noteOn.outputNote());
+            musician.sendMessageToPeers(new ChordOff(noteOn.eventId(), tick));
+            var length = Math.toIntExact(Math.max(1, tick - noteOn.tick()));
+            if (noteOn.outputNote() >= 0) {
+                var options = musician.getOptions();
+                MidiController.getInstance().recordReceivedNote(options.getDeviceName(), musician.getChannel(),
+                        noteOn.outputNote(), length, noteOn.velocity(), options.getInstrumentProgram(),
+                        noteOn.recordingPulse());
+            }
+            notesThisTick.add(new ReceivedNote(note, length, noteOn.velocity()));
         }
     }
 

@@ -11,14 +11,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import javax.sound.midi.*;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 
 import org.roach.margia.controller.rules.ReceiverRule;
 import org.roach.margia.model.*;
 import org.roach.margia.storage.Options;
 import org.roach.margia.util.NamedThreadFactory;
-import org.roach.margia.view.ChangeEmitter.ChangeSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,7 +23,7 @@ import org.slf4j.LoggerFactory;
  * Sends MIDI messages to external (or internal) MIDI instruments
  */
 @SuppressWarnings("java:S6548")
-public class MidiController implements ChangeListener {
+public class MidiController {
 
     private static final int ALL_NOTES_OFF = 123;
     private static final double NOTE_OFF_LEAD_TICK_FRACTION = 0.05;
@@ -116,7 +113,11 @@ public class MidiController implements ChangeListener {
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setCause(e).log("Error setting MIDI timing pulse");
         }
-        Options.getInstance().getMidiOptions().addChangeListener(MidiOptions.EXTERNAL_MIDI_PROPERTY, this);
+        Options.getInstance().getMidiOptions().usingExternalMidiProperty().addListener((_, oldValue, newValue) -> {
+            if (!Objects.equals(oldValue, newValue)) {
+                scanForMidiOutputDevices();
+            }
+        });
         Options.getInstance().getMusicOptions().tempoProperty().addListener((_, _, newTempo) -> {
             try {
                 recording.recordTempoChange(newTempo.intValue());
@@ -409,12 +410,105 @@ public class MidiController implements ChangeListener {
      *                          to leave it unchanged
      */
     public void playChord(String busName, int midiChannel, Chord chord, int instrumentProgram) {
-        if (busName == null)
+        playChord(busName, midiChannel, chord, instrumentProgram, null);
+    }
+
+    /**
+     * Set the given chord to play next and run a callback when its note-off is sent.
+     *
+     * @param busName           MIDI output device
+     * @param midiChannel       MIDI channel
+     * @param chord             chord to send
+     * @param instrumentProgram General MIDI program number (0-127), or {@code -1}
+     *                          to leave it unchanged
+     * @param onNoteOff         callback invoked after this chord's note-off messages
+     */
+    public void playChord(String busName, int midiChannel, Chord chord, int instrumentProgram, Runnable onNoteOff) {
+        if (busName == null || busName.isBlank()) {
+            LOGGER.atWarn().log("Not scheduling chord: no MIDI output bus is configured");
             return;
+        }
         if (!outputReceivers.containsKey(busName)) {
             tryToObtainReceiverForBus(busName);
         }
-        addChordsThisTick(busName, midiChannel, chord, instrumentProgram);
+        if (!outputReceivers.containsKey(busName)) {
+            LOGGER.atError().log("Not scheduling chord: MIDI output bus '{}' is unavailable", busName);
+            return;
+        }
+        addChordsThisTick(busName, midiChannel, chord, instrumentProgram, onNoteOff);
+    }
+
+    /**
+     * Immediately send a note-on to the given output device.
+     *
+     * @param busName           MIDI output device
+     * @param midiChannel       MIDI channel
+     * @param note              MIDI note
+     * @param velocity          note velocity
+     * @param instrumentProgram General MIDI program, or {@code -1} to leave it unchanged
+     */
+    public void playNoteOn(String busName, int midiChannel, int note, int velocity, int instrumentProgram) {
+        if (busName == null || busName.isBlank()) {
+            LOGGER.atWarn().log("Not sending note-on: no MIDI output bus is configured");
+            return;
+        }
+        if (!outputReceivers.containsKey(busName)) {
+            tryToObtainReceiverForBus(busName);
+        }
+        Receiver receiver = outputReceivers.get(busName);
+        if (receiver == null) {
+            LOGGER.atError().log("Not sending note-on: MIDI output bus '{}' is unavailable", busName);
+            return;
+        }
+        synchronized (instrumentProgramsByChannel) {
+            sendProgramChangeIfChanged(receiver, busName, midiChannel, instrumentProgram);
+            play(receiver, midiChannel, note, NOTE_ON, velocity);
+        }
+    }
+
+    /**
+     * Immediately send a note-off to the given output device.
+     *
+     * @param busName     MIDI output device
+     * @param midiChannel MIDI channel
+     * @param note        MIDI note
+     */
+    public void playNoteOff(String busName, int midiChannel, int note) {
+        if (busName == null)
+            return;
+        Receiver receiver = outputReceivers.get(busName);
+        if (receiver != null)
+            play(receiver, midiChannel, note, NOTE_OFF, 0);
+    }
+
+    /**
+     * @return the current recording pulse, or {@code -1} when recording is inactive
+     */
+    public long getRecordingClockPulse() {
+        return recording.isRecording() ? recording.getClockPulse() : -1;
+    }
+
+    /**
+     * Record a note already sent in real time.
+     *
+     * @param busName           MIDI output device
+     * @param midiChannel       MIDI channel
+     * @param note              output MIDI note
+     * @param length            note length in transport ticks
+     * @param velocity          note velocity
+     * @param instrumentProgram General MIDI program, or {@code -1} to leave it unchanged
+     * @param startPulse        recording pulse captured when the note started
+     */
+    public void recordReceivedNote(String busName, int midiChannel, int note, int length, int velocity,
+            int instrumentProgram, long startPulse) {
+        if (busName == null || startPulse < 0)
+            return;
+        try {
+            recording.recordChord(busName, midiChannel, new Chord(Set.of(note), length, velocity), instrumentProgram,
+                    startPulse);
+        } catch (IOException e) {
+            LOGGER.atError().setCause(e).log("Unable to record received MIDI note");
+        }
     }
 
     /**
@@ -511,11 +605,12 @@ public class MidiController implements ChangeListener {
         }
     }
 
-    private void addChordsThisTick(String busName, int midiChannel, Chord chord, int instrumentProgram) {
+    private void addChordsThisTick(String busName, int midiChannel, Chord chord, int instrumentProgram,
+            Runnable onNoteOff) {
         var chordsForBus = chordsToPlayNextPerDevice.computeIfAbsent(busName, _ -> new ConcurrentHashMap<>());
         var listOfChords = chordsForBus.computeIfAbsent(midiChannel,
                 _ -> Collections.synchronizedList(new ArrayList<>()));
-        listOfChords.add(new QueuedChord(chord, instrumentProgram));
+        listOfChords.add(new QueuedChord(chord, instrumentProgram, onNoteOff));
     }
 
     /**
@@ -563,6 +658,9 @@ public class MidiController implements ChangeListener {
                             Receiver receiver = outputReceivers.get(busName);
                             for (var noteInfo : chord.getNotes()) {
                                 play(receiver, channel, noteInfo, NOTE_OFF, 0);
+                            }
+                            if (queuedChord.onNoteOff() != null) {
+                                queuedChord.onNoteOff().run();
                             }
                         }, noteOffDelayMillis, TimeUnit.MILLISECONDS);
                     }
@@ -660,7 +758,7 @@ public class MidiController implements ChangeListener {
     private record OutputChannel(String busName, int midiChannel) {
     }
 
-    private record QueuedChord(Chord chord, int instrumentProgram) {
+    private record QueuedChord(Chord chord, int instrumentProgram, Runnable onNoteOff) {
     }
 
     private static void play(Receiver primaryReceiver, int midiChannel, Integer note, int eventType, int velocity) {
@@ -735,14 +833,6 @@ public class MidiController implements ChangeListener {
             }
         } catch (InvalidMidiDataException e) {
             LOGGER.atError().setMessage("Error turning all notes off: {}").addArgument(e.getMessage()).log();
-        }
-    }
-
-    @Override
-    public void stateChanged(ChangeEvent e) {
-        if (e.getSource() instanceof ChangeSource(String property, _)
-                && MidiOptions.EXTERNAL_MIDI_PROPERTY.equals(property)) {
-            scanForMidiOutputDevices();
         }
     }
 
