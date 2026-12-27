@@ -33,7 +33,7 @@ class MidiControllerTest {
             }
 
             @Override
-            public void close() { }
+            public void close() { /* unnecessary */ }
         };
 
         controller.sendProgramChangeIfChanged(receiver, "test-output-program-cache", 15, 10);

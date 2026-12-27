@@ -125,7 +125,7 @@ public class MidiPanel extends VBox implements MidiReceiver {
         });
         tempoControllerDevice.valueProperty().addListener((_, _, _) -> stopLearningTempoController());
         external.selectedProperty().addListener((_, _, selected) -> {
-            if (!selected) {
+            if (selected != null && !selected.booleanValue()) {
                 stopLearningTempoController();
             }
         });
@@ -177,7 +177,6 @@ public class MidiPanel extends VBox implements MidiReceiver {
         // Declarative Disable Bindings
         var externalNotSelected = external.selectedProperty().not();
         var externalTimingDisabled = externalNotSelected.or(useExternalTiming.selectedProperty().not());
-        var panDisabled = externalNotSelected.or(sendPanMessage.selectedProperty().not());
         var verticalPanDisabled = externalNotSelected.or(sendVerticalPanMessage.selectedProperty().not());
         var depthPropertiesDisabled = externalNotSelected.or(sendDepthMessage.selectedProperty().not());
 
@@ -207,10 +206,6 @@ public class MidiPanel extends VBox implements MidiReceiver {
         sendPanMessage.disableProperty().bind(externalNotSelected);
         sendVerticalPanMessage.disableProperty().bind(externalNotSelected);
         sendDepthMessage.disableProperty().bind(externalNotSelected);
-
-        panController.disableProperty().bind(panDisabled);
-        panControllerLabel.disableProperty().bind(panDisabled);
-        panWithRelativeLocations.disableProperty().bind(panDisabled);
 
         verticalPanController.disableProperty().bind(verticalPanDisabled);
         verticalPanControllerLabel.disableProperty().bind(verticalPanDisabled);

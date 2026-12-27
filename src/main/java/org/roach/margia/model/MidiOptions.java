@@ -24,7 +24,7 @@ public class MidiOptions {
     /**
      * default pan controller
      */
-    public static final int DEFAULT_PAN_CONTROLLER = 77;
+    public static final int DEFAULT_PAN_CONTROLLER = 10;
     /**
      * default vertical pan controller
      */
