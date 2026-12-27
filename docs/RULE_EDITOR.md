@@ -134,6 +134,7 @@ Each entry in a state's `actions` list specifies a `type` and an optional `param
 | `PLAY_CHORD_DOWN_VELOCITY` | `diff` *(int)* | Plays the incoming chord with `diff` subtracted from its velocity (minimum 0). |
 | `REPEAT_LAST_CHORD` | *(none)* | Re-plays the last chord this Musician played (`getMyLastChord()`). |
 | `SET_LAST_CHORD` | *(none)* | Stores the incoming chord as the Musician's last-played chord without playing it. |
+| `SET_LAST_CHORD` | *(none)* | Stores the incoming chord as the Musician's last-played chord without playing it. |
 
 ### Procedural & Random Generation
 
@@ -150,8 +151,10 @@ Each entry in a state's `actions` list specifies a `type` and an optional `param
 | `REST_ONE_TICK` | *(none)* | Emits a rest for 1 tick. |
 | `RESET_PLAYED_CHORDS` | *(none)* | Resets the Musician's `chordsIvePlayed` counter to `0`. |
 | `CONSUME_MESSAGE` | *(none)* | Pops and discards the next message from the Musician's incoming queue. |
-| `MUTE_MUSICIAN` | `musicianId` *(int, optional)* | Mutes the target Musician (defaults to the current Musician if `musicianId` is omitted). |
-| `UNMUTE_MUSICIAN` | `musicianId` *(int, optional)* | Unmutes the target Musician (defaults to the current Musician if `musicianId` is omitted). |
+| `MUTE_MUSICIAN` | `passOn` *(boolean, optional)* | Mutes the target Musician. If passOn is true, passes on a MuteMessage to peers. |
+| `UNMUTE_MUSICIAN` | `passOn` *(boolean, optional)* | Unmutes the target Musician. If passOn is true, passes on an UnmuteMessage to peers. |
+| `TOGGLE_MUSICIAN_MUTE` | `passOn` *(boolean, optional)* | Toggles the muting status of the current musician. If passOn is true, passes on a ToggleMuteMessage to peers. |
+| `CHANGE_KEYS` | `newKey` *(String, required)*, `passOn` *(boolean, optional)* | Changes the key of the current musician to `newKey`. (Note: a key with this name must exist). If passOn is true, passes on a ChangeKeyMessage to peers. |
 
 ---
 
