@@ -2,7 +2,11 @@ package org.roach.margia.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.Set;
+
+import javax.sound.midi.Receiver;
+import javax.sound.midi.ShortMessage;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,6 +21,29 @@ import org.slf4j.LoggerFactory;
 
 class MidiControllerTest {
     Logger logger = LoggerFactory.getLogger(getClass());
+
+    @Test
+    void programChangeIsSentOnlyWhenInstrumentChanges() {
+        var controller = MidiController.getInstance();
+        var messages = new ArrayList<ShortMessage>();
+        Receiver receiver = new Receiver() {
+            @Override
+            public void send(javax.sound.midi.MidiMessage message, long timeStamp) {
+                messages.add((ShortMessage) message);
+            }
+
+            @Override
+            public void close() { }
+        };
+
+        controller.sendProgramChangeIfChanged(receiver, "test-output-program-cache", 15, 10);
+        controller.sendProgramChangeIfChanged(receiver, "test-output-program-cache", 15, 10);
+        controller.sendProgramChangeIfChanged(receiver, "test-output-program-cache", 15, 11);
+
+        assertEquals(2, messages.size());
+        assertEquals(10, messages.get(0).getData1());
+        assertEquals(11, messages.get(1).getData1());
+    }
 
     @ParameterizedTest
     @CsvSource({ "2,60,488", "8,60,1988", "2,120,244" })

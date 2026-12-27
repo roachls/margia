@@ -53,6 +53,7 @@ public class MidiController implements ChangeListener {
      * here by name
      */
     private final Map<String, Receiver> outputReceivers = new ConcurrentHashMap<>();
+    private final Map<OutputChannel, Integer> instrumentProgramsByChannel = new HashMap<>();
     /*
      * Devices that are actually being used for input will have their
      * ExternalReceivers here by name
@@ -120,6 +121,9 @@ public class MidiController implements ChangeListener {
             receiver.close();
         }
         this.outputReceivers.clear();
+        synchronized (instrumentProgramsByChannel) {
+            instrumentProgramsByChannel.clear();
+        }
 
         for (var outputDevice : outputDevices.values()) {
             if (outputDevice.isOpen()) {
@@ -300,6 +304,27 @@ public class MidiController implements ChangeListener {
         addChordsThisTick(busName, midiChannel, chord, instrumentProgram);
     }
 
+    /**
+     * Select a General MIDI instrument for the given output channel if it differs
+     * from the instrument most recently selected by this controller.
+     *
+     * @param busName MIDI output device
+     * @param midiChannel MIDI channel
+     * @param instrumentProgram General MIDI program number (0-127)
+     */
+    public void selectInstrument(String busName, int midiChannel, int instrumentProgram) {
+        if (busName == null || instrumentProgram < 0) {
+            return;
+        }
+        if (!outputReceivers.containsKey(busName)) {
+            tryToObtainReceiverForBus(busName);
+        }
+        Receiver receiver = outputReceivers.get(busName);
+        if (receiver != null) {
+            immediateExecutor.submit(() -> sendProgramChangeIfChanged(receiver, busName, midiChannel, instrumentProgram));
+        }
+    }
+
     private synchronized void tryToObtainReceiverForBus(String busName) {
         if (outputReceivers.containsKey(busName)) {
             return;
@@ -383,13 +408,16 @@ public class MidiController implements ChangeListener {
                     final List<QueuedChord> snapshot = List.copyOf(chordList);
                     immediateExecutor.submit(() -> {
                         Receiver receiver = outputReceivers.get(busName);
-                        for (var queuedChord : snapshot) {
-                            var chord = queuedChord.chord();
-                            if (receiver != null && queuedChord.instrumentProgram() >= 0) {
-                                sendProgramChange(receiver, channel, queuedChord.instrumentProgram());
-                            }
-                            for (var noteInfo : chord.getNotes()) {
-                                play(receiver, channel, noteInfo, NOTE_ON, chord.getVelocity());
+                        synchronized (instrumentProgramsByChannel) {
+                            for (var queuedChord : snapshot) {
+                                var chord = queuedChord.chord();
+                                if (receiver != null && queuedChord.instrumentProgram() >= 0) {
+                                    sendProgramChangeIfChanged(receiver, busName, channel,
+                                            queuedChord.instrumentProgram());
+                                }
+                                for (var noteInfo : chord.getNotes()) {
+                                    play(receiver, channel, noteInfo, NOTE_ON, chord.getVelocity());
+                                }
                             }
                         }
                     });
@@ -473,6 +501,20 @@ public class MidiController implements ChangeListener {
         }
     }
 
+    void sendProgramChangeIfChanged(Receiver receiver, String busName, int midiChannel, int instrumentProgram) {
+        if (receiver == null || instrumentProgram < 0) {
+            return;
+        }
+        var outputChannel = new OutputChannel(busName, midiChannel);
+        synchronized (instrumentProgramsByChannel) {
+            if (Objects.equals(instrumentProgramsByChannel.get(outputChannel), instrumentProgram)) {
+                return;
+            }
+            sendProgramChange(receiver, midiChannel, instrumentProgram);
+            instrumentProgramsByChannel.put(outputChannel, instrumentProgram);
+        }
+    }
+
     private static void sendProgramChange(Receiver receiver, int midiChannel, int instrumentProgram) {
         try {
             receiver.send(new ShortMessage(PROGRAM_CHANGE, midiChannel, instrumentProgram, 0), -1);
@@ -480,6 +522,8 @@ public class MidiController implements ChangeListener {
             LOGGER.atError().setCause(e).log("Invalid MIDI program change");
         }
     }
+
+    private record OutputChannel(String busName, int midiChannel) { }
 
     private record QueuedChord(Chord chord, int instrumentProgram) { }
 

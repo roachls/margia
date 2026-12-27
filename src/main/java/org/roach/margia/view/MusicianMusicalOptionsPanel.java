@@ -86,7 +86,9 @@ public class MusicianMusicalOptionsPanel extends VBox {
 
         instrument.valueProperty().addListener((_, _, selected) -> {
             if (selected != null) {
-                options.setInstrumentProgram(instrument.getSelectionModel().getSelectedIndex() - 1);
+                int program = instrument.getSelectionModel().getSelectedIndex() - 1;
+                options.setInstrumentProgram(program);
+                MidiController.getInstance().selectInstrument(options.getDeviceName(), options.getChannel(), program);
             }
         });
 
@@ -208,6 +210,10 @@ public class MusicianMusicalOptionsPanel extends VBox {
                 setMismatchHighlight(instrument, false);
                 options.setInstrumentProgram(program);
                 others.forEach(o -> o.instrument.getSelectionModel().select(program + 1));
+                for (var other : others) {
+                    MidiController.getInstance().selectInstrument(other.options.getDeviceName(),
+                            other.options.getChannel(), program);
+                }
             }
         });
 
