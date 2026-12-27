@@ -2,6 +2,8 @@ package org.roach.margia.controller;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -112,11 +114,30 @@ public class Transport {
     public synchronized boolean isRunning() { return this.running; }
 
     /**
+     * Start recording MIDI to the given path
+     * 
+     * @param path path to use
+     * @throws IOException if there is an error writing to file
+     */
+    public synchronized void startRecording(Path path) throws IOException {
+        var midiController = MidiController.getInstance();
+        midiController.startRecording(path);
+        if (running) {
+            midiController.transportStarted();
+        }
+    }
+
+    /**
      * Start the clock
      */
     public synchronized void start() {
         boolean oldRunning = this.running;
         this.running = true;
+        try {
+            MidiController.getInstance().transportStarted();
+        } catch (java.io.IOException e) {
+            logger.atError().setCause(e).log("Unable to start MIDI recording");
+        }
         if (Options.getInstance().getMidiOptions().isSendingMidiTimecode()) {
             MidiController.getInstance().sendStart();
         }
@@ -175,6 +196,7 @@ public class Transport {
                 propertyChangeSupport.firePropertyChange(BEAT_PROPERTY, oldBeatNum, beatNum);
             }
             propertyChangeSupport.firePropertyChange(CLOCK_PULSE_PROPERTY, oldClockPulse, currentClockPulse);
+            MidiController.getInstance().advanceRecordingClockPulse();
         } catch (Exception e) {
             logger.atError().setCause(e).setMessage("Error in Transport#receiveClockPulse").log();
         }
@@ -186,6 +208,11 @@ public class Transport {
     public synchronized void stop() {
         boolean oldRunning = this.running;
         this.running = false;
+        try {
+            MidiController.getInstance().transportStopped();
+        } catch (java.io.IOException e) {
+            logger.atError().setCause(e).log("Unable to finalize MIDI recording");
+        }
         if (Options.getInstance().getMidiOptions().isSendingMidiTimecode()) {
             MidiController.getInstance().sendStop();
         }

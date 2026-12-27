@@ -35,6 +35,8 @@
 								onAction="#onSaveClicked" fx:id="saveMenuItem" />
 							<MenuItem text="Save _As..." mnemonicParsing="true"
 								onAction="#onSaveAsClicked" fx:id="saveAsMenuItem" />
+							<MenuItem text="Set MIDI recording file..."
+								onAction="#onSetMidiRecordingFileClicked" />
 							<SeparatorMenuItem />
 							<MenuItem text="E_xit" mnemonicParsing="true"
 								onAction="#onExitClicked" fx:id="exitMenuItem" />

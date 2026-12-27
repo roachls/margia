@@ -2,9 +2,12 @@ package org.roach.margia.controller;
 
 import static javax.sound.midi.ShortMessage.*;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import javax.sound.midi.*;
@@ -54,6 +57,9 @@ public class MidiController implements ChangeListener {
      */
     private final Map<String, Receiver> outputReceivers = new ConcurrentHashMap<>();
     private final Map<OutputChannel, Integer> instrumentProgramsByChannel = new HashMap<>();
+    private final MidiFileRecorder recording = new MidiFileRecorder();
+    private AtomicReference<Path> configuredRecordingPath;
+    private volatile boolean recordingRequested;
     /*
      * Devices that are actually being used for input will have their
      * ExternalReceivers here by name
@@ -111,6 +117,111 @@ public class MidiController implements ChangeListener {
             LOGGER.atError().setCause(e).log("Error setting MIDI timing pulse");
         }
         Options.getInstance().getMidiOptions().addChangeListener(MidiOptions.EXTERNAL_MIDI_PROPERTY, this);
+        Options.getInstance().getMusicOptions().tempoProperty().addListener((_, _, newTempo) -> {
+            try {
+                recording.recordTempoChange(newTempo.intValue());
+            } catch (IOException e) {
+                LOGGER.atError().setCause(e).log("Unable to record tempo change");
+            }
+        });
+    }
+
+    /**
+     * Set path to MIDI recording
+     * 
+     * @param path path to use
+     */
+    public void setRecordingPath(Path path) {
+        if (recording.isRecording()) {
+            throw new IllegalStateException("Cannot change the MIDI recording path while recording");
+        }
+        configuredRecordingPath.set(path);
+    }
+
+    /**
+     * @return path of MIDI file recording
+     */
+    public Path getRecordingPath() { return configuredRecordingPath.get(); }
+
+    /**
+     * @return default path to use for MIDI recording
+     */
+    public Path getDefaultRecordingPath() {
+        Path projectPath = Options.getInstance().getFilename();
+        if (projectPath == null) {
+            return null;
+        }
+        String projectName = projectPath.getFileName().toString();
+        int extensionIndex = projectName.lastIndexOf('.');
+        String recordingName = (extensionIndex > 0 ? projectName.substring(0, extensionIndex) : projectName) + ".mid";
+        return projectPath.resolveSibling(recordingName);
+    }
+
+    /**
+     * Start recording MIDI file
+     * 
+     * @param path path to use
+     */
+    public synchronized void startRecording(Path path) {
+        if (path == null) {
+            throw new IllegalArgumentException("A MIDI recording path is required");
+        }
+        if (recordingRequested) {
+            throw new IllegalStateException("A MIDI recording is already requested");
+        }
+        configuredRecordingPath.set(path);
+        recordingRequested = true;
+    }
+
+    /**
+     * Stop MIDI recording
+     * 
+     * @throws IOException if there is an error stopping
+     */
+    public synchronized void stopRecording() throws IOException {
+        transportStopped();
+    }
+
+    /**
+     * @return {@code true} if MIDI recording is active
+     */
+    public boolean isRecording() { return recording.isRecording(); }
+
+    /**
+     * @return {@code true} if MIDI recording is armed
+     */
+    public boolean isRecordingRequested() { return recordingRequested; }
+
+    synchronized void transportStarted() throws IOException {
+        if (recordingRequested && !recording.isRecording()) {
+            startRecordingFile();
+        }
+    }
+
+    /**
+     * @throws IOException
+     */
+    synchronized void transportStopped() throws IOException {
+        recordingRequested = false;
+        recording.stop();
+    }
+
+    private void startRecordingFile() throws IOException {
+        try {
+            recording.start(configuredRecordingPath.get(), Options.getInstance().getMusicOptions().getTempo());
+        } catch (IOException | RuntimeException exception) {
+            recordingRequested = false;
+            throw exception;
+        }
+    }
+
+    /**
+     * Advance the clock pulse for MIDI recording
+     * 
+     * @throws IOException if there is a file error
+     */
+    public void advanceRecordingClockPulse() throws IOException {
+        recording.advanceClockPulse();
     }
 
     /**
@@ -288,12 +399,14 @@ public class MidiController implements ChangeListener {
     }
 
     /**
-     * Set the given chord to play next, optionally selecting a General MIDI instrument first.
+     * Set the given chord to play next, optionally selecting a General MIDI
+     * instrument first.
      *
-     * @param busName MIDI bus to send to
-     * @param midiChannel MIDI channel to send on
-     * @param chord chord to send
-     * @param instrumentProgram General MIDI program number (0-127), or {@code -1} to leave it unchanged
+     * @param busName           MIDI bus to send to
+     * @param midiChannel       MIDI channel to send on
+     * @param chord             chord to send
+     * @param instrumentProgram General MIDI program number (0-127), or {@code -1}
+     *                          to leave it unchanged
      */
     public void playChord(String busName, int midiChannel, Chord chord, int instrumentProgram) {
         if (busName == null)
@@ -308,8 +421,8 @@ public class MidiController implements ChangeListener {
      * Select a General MIDI instrument for the given output channel if it differs
      * from the instrument most recently selected by this controller.
      *
-     * @param busName MIDI output device
-     * @param midiChannel MIDI channel
+     * @param busName           MIDI output device
+     * @param midiChannel       MIDI channel
      * @param instrumentProgram General MIDI program number (0-127)
      */
     public void selectInstrument(String busName, int midiChannel, int instrumentProgram) {
@@ -319,9 +432,16 @@ public class MidiController implements ChangeListener {
         if (!outputReceivers.containsKey(busName)) {
             tryToObtainReceiverForBus(busName);
         }
+        long recordPulse = recording.getClockPulse();
+        try {
+            recording.recordInstrument(busName, midiChannel, instrumentProgram, recordPulse);
+        } catch (IOException e) {
+            LOGGER.atError().setCause(e).log("Unable to record instrument change");
+        }
         Receiver receiver = outputReceivers.get(busName);
         if (receiver != null) {
-            immediateExecutor.submit(() -> sendProgramChangeIfChanged(receiver, busName, midiChannel, instrumentProgram));
+            immediateExecutor
+                    .submit(() -> sendProgramChangeIfChanged(receiver, busName, midiChannel, instrumentProgram));
         }
     }
 
@@ -372,6 +492,11 @@ public class MidiController implements ChangeListener {
                     .addArgument(channel).addArgument(controller).log();
             return;
         }
+        try {
+            recording.recordControlChange(channel, controller, amount);
+        } catch (IOException e) {
+            LOGGER.atError().setCause(e).log("Unable to record MIDI control change");
+        }
         Receiver receiver = outputReceivers.get(deviceName);
         if (receiver == null) {
             return;
@@ -406,6 +531,15 @@ public class MidiController implements ChangeListener {
                 if (chordList != null && !chordList.isEmpty()) {
                     final int channel = ch;
                     final List<QueuedChord> snapshot = List.copyOf(chordList);
+                    long recordPulse = recording.getClockPulse();
+                    for (var queuedChord : snapshot) {
+                        try {
+                            recording.recordChord(busName, channel, queuedChord.chord(),
+                                    queuedChord.instrumentProgram(), recordPulse);
+                        } catch (IOException e) {
+                            LOGGER.atError().setCause(e).log("Unable to record MIDI chord");
+                        }
+                    }
                     immediateExecutor.submit(() -> {
                         Receiver receiver = outputReceivers.get(busName);
                         synchronized (instrumentProgramsByChannel) {
@@ -523,9 +657,11 @@ public class MidiController implements ChangeListener {
         }
     }
 
-    private record OutputChannel(String busName, int midiChannel) { }
+    private record OutputChannel(String busName, int midiChannel) {
+    }
 
-    private record QueuedChord(Chord chord, int instrumentProgram) { }
+    private record QueuedChord(Chord chord, int instrumentProgram) {
+    }
 
     private static void play(Receiver primaryReceiver, int midiChannel, Integer note, int eventType, int velocity) {
         if (primaryReceiver == null || note == null)
@@ -547,6 +683,11 @@ public class MidiController implements ChangeListener {
      * Close this controller
      */
     public synchronized void close() {
+        try {
+            recording.stop();
+        } catch (IOException e) {
+            LOGGER.atError().setCause(e).log("Unable to finalize MIDI recording during shutdown");
+        }
         try {
             scheduledExecutor.shutdownNow();
             scheduledExecutor.awaitTermination(1, TimeUnit.SECONDS);
@@ -584,6 +725,11 @@ public class MidiController implements ChangeListener {
         try {
             for (var receiver : outputReceivers.values()) {
                 for (int ch = 0; ch < 16; ch++) {
+                    try {
+                        recording.recordControlChange(ch, ALL_NOTES_OFF, 0);
+                    } catch (IOException e) {
+                        LOGGER.atError().setCause(e).log("Unable to record All Notes Off control change");
+                    }
                     receiver.send(new ShortMessage(ShortMessage.CONTROL_CHANGE, ch, ALL_NOTES_OFF, 0), -1);
                 }
             }
