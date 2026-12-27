@@ -58,25 +58,31 @@ See the [Rule Editor & YAML Rules Guide](docs/RULE_EDITOR.md) for full details o
 
 ### The Musician time cycle
 
-When we talk about a Musician "hearing" other Musicians, what that means at a code level is that Musicians send messages to each other. The core message type is the MusicianMessage interface, which technically could be any type of message; however, currently the only implementation of MusicianMessage is Chord. A Chord consists of 0 or more note numbers (a Chord with 0 notes is a rest), a velocity, and a length. The note numbers are MIDI notes from 0-127, where 0 is a C in the -2 octave, and 127 is a G8. Velocity is also from 0-127 and represents how "hard" the note is played; for many instruments this roughly translates to volume, although technically these are different concepts. The length is a positive integer that is how many ticks the note should last. A Musician cannot start another chord until that duration has elapsed; chord attempts during that time are ignored.
+When we talk about a Musician "hearing" other Musicians, what that means at a code level is that Musicians send messages to each other. The core message type is the MusicianMessage interface. The following are the currently-implemented messages:
+
+- A **Chord** consists of 0 or more note numbers (a Chord with 0 notes is a rest), a velocity, and a length. The note numbers are MIDI notes from 0-127, where 0 is a C in the -2 octave, and 127 is a G8. Velocity is also from 0-127 and represents how "hard" the note is played; for many instruments this roughly translates to volume, although technically these are different concepts. The length is a positive integer that is how many ticks the note should last. A Musician cannot start another chord until that duration has elapsed; chord attempts during that time are ignored.
+- A **ChangeKeyMessage** instructs receiving musicians to change to a specific key, represented by the name of that key. This key must exist in the current project's list of available keys.
+- A **MuteMessage** instructs receiving musicians to mute themselves.
+- An **UnmuteMessage** instructs receiving musicians to unmute themselves.
+- A **ToggleMuteMessage** instructs receiving musicians to toggle their muting status, either from off to on, or from on to off.
 
 Each Musician has a Queue of Messages received. When Musician A sends a message to Musician B, Musician B puts it in the queue at the top.
 
-Each "tick" (16th-note), each Musician does the following steps:
+The global **Timing Model** setting is available under **Options → Music**. It selects one of two ways to process musician actions:
+
+- **Tick-driven (existing)** (the default): On every 16th-note tick, musicians run sequentially in ID order. Each musician calculates its actions, then performs them; after every musician has submitted actions, the MIDI controller processes the batch. The separate calculation and action phases reduce, but do not eliminate, the effect of musician order: messages sent during the action phase are queued for a later tick.
+- **Shared clock, independent musicians**: The same shared transport clock still determines ticks and global tempo, but each musician's calculation and action phases run on its own serial worker. Musicians in a phase can run concurrently, and the transport waits for that phase to finish before proceeding. This preserves the tick boundary and queued-message behavior while allowing musician work to run independently. It does not give musicians separate clocks or enable sub-tick scheduling; a slow musician can still delay the shared transport.
+
+In either mode, on each 16th-note tick each musician performs these steps:
 
 <ol>
 	<li><b>Calculate phase</b>
 		<ul>
-			<li>In this phase, the musician decides which actions it will take next.
-				<ol>
-					<li>The Musician takes the next message off of its queue.</li>
-					<li>Any rules that the Musician has are applied to this message. This results in a list of actions that are added to a list of things to do next.</li>
-				</ol>
-			</li>
+			<li>The Musician takes the next message off its queue, applies its rules, and builds a list of actions to take.</li>
 		</ul>
 	</li>
-	<li><b>Do action phase</b>. In this phase the musician sends the list of actions, in order, that were calculated in the previous phase, to the MidiController. The reason these two phases are separate is to reduced the dependency on the order that musicians were created. The program loops through all Musicians in order of their IDs to run these phases, so if this phase and the previous phase were combined, the agents with lower numbers would always take precedence over those with higher numbers. Due to the queued nature of messaging, this will still be the case, but to a lesser extent.</li>
-	<li><b>Musical actions</b>. After all musicians have submitted their actions, the MidiController actually performs them.</li>
+	<li><b>Do action phase</b>. The Musician performs the actions calculated in the previous phase, in order.</li>
+	<li><b>Musical actions</b>. After musicians have submitted their actions, the MIDI controller processes them.</li>
 </ul>
 
 #### Built-in rulesets and templates

@@ -21,6 +21,7 @@ public class MusicOptions {
     private int tempoMinimum = 1;
     private int tempoMaximum = 300;
     private int maxQueueSize = DEFAULT_MAX_QUEUE_SIZE;
+    private MusicTimingModel timingModel = MusicTimingModel.TICK_DRIVEN;
 
     /**
      * Default tempo
@@ -97,15 +98,31 @@ public class MusicOptions {
      */
     public void setMaxQueueSize(int maxQueueSize) { this.maxQueueSize = maxQueueSize; }
 
+    /**
+     * @return the selected musician timing model
+     */
+    public MusicTimingModel getTimingModel() { return timingModel; }
+
+    /**
+     * @param timingModel the musician timing model to use
+     */
+    public void setTimingModel(MusicTimingModel timingModel) {
+        var newTimingModel = Objects.requireNonNull(timingModel);
+        if (this.timingModel != newTimingModel) {
+            this.timingModel = newTimingModel;
+            Options.getInstance().setDirty();
+        }
+    }
+
     @Override
     public String toString() {
         return "MusicOptions [tempo=" + tempo + ", tempoMinimum=" + tempoMinimum + ", tempoMaximum=" + tempoMaximum
-                + ", maxQueueSize=" + maxQueueSize + "]";
+                + ", maxQueueSize=" + maxQueueSize + ", timingModel=" + timingModel + "]";
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(maxQueueSize, tempo, tempoMaximum, tempoMinimum);
+        return Objects.hash(maxQueueSize, tempo, tempoMaximum, tempoMinimum, timingModel);
     }
 
     @Override
@@ -118,7 +135,7 @@ public class MusicOptions {
             return false;
         MusicOptions other = (MusicOptions) obj;
         return maxQueueSize == other.maxQueueSize && tempo == other.tempo && tempoMaximum == other.tempoMaximum
-                && tempoMinimum == other.tempoMinimum;
+                && tempoMinimum == other.tempoMinimum && timingModel == other.timingModel;
     }
 
     /**
@@ -131,5 +148,6 @@ public class MusicOptions {
         this.setTempoMinimum(other.getTempoMinimum());
         this.setTempoMaximum(other.getTempoMaximum());
         this.setMaxQueueSize(other.getMaxQueueSize());
+        this.setTimingModel(other.getTimingModel());
     }
 }
