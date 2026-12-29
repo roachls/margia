@@ -87,6 +87,10 @@ public class MusicianOptionsPanel extends BorderPane {
         }
     }
 
+    void refreshMidiDevices() {
+        musicPanel.refreshAvailableDevices();
+    }
+
     boolean isDefaultOptions() { return id < 0; }
 
     @Override

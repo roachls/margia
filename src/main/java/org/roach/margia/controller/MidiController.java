@@ -818,16 +818,25 @@ public class MidiController {
     /**
      * Send MIDI ALL_NOTES_OFF command
      */
-    public void allNotesOff() {
+    public synchronized void allNotesOff() {
         LOGGER.atInfo().log("**** All notes off");
+        for (String deviceName : outputDevices.keySet()) {
+            tryToObtainReceiverForBus(deviceName);
+        }
+        for (int ch = 0; ch < 16; ch++) {
+            try {
+                recording.recordControlChange(ch, ALL_NOTES_OFF, 0);
+            } catch (IOException e) {
+                LOGGER.atError().setCause(e).log("Unable to record All Notes Off control change");
+            }
+        }
+        sendAllNotesOff(outputReceivers.values());
+    }
+
+    static void sendAllNotesOff(Collection<Receiver> receivers) {
         try {
-            for (var receiver : outputReceivers.values()) {
+            for (var receiver : receivers) {
                 for (int ch = 0; ch < 16; ch++) {
-                    try {
-                        recording.recordControlChange(ch, ALL_NOTES_OFF, 0);
-                    } catch (IOException e) {
-                        LOGGER.atError().setCause(e).log("Unable to record All Notes Off control change");
-                    }
                     receiver.send(new ShortMessage(ShortMessage.CONTROL_CHANGE, ch, ALL_NOTES_OFF, 0), -1);
                 }
             }

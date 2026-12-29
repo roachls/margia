@@ -3,6 +3,7 @@ package org.roach.margia.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import javax.sound.midi.Receiver;
@@ -43,6 +44,33 @@ class MidiControllerTest {
         assertEquals(2, messages.size());
         assertEquals(10, messages.get(0).getData1());
         assertEquals(11, messages.get(1).getData1());
+    }
+
+    @Test
+    void allNotesOffIsSentOnEveryChannelToEveryReceiver() {
+        var messagesByReceiver = List.of(new ArrayList<ShortMessage>(), new ArrayList<ShortMessage>());
+        var receivers = messagesByReceiver.stream().<Receiver>map(messages -> new Receiver() {
+            @Override
+            public void send(javax.sound.midi.MidiMessage message, long timeStamp) {
+                messages.add((ShortMessage) message);
+            }
+
+            @Override
+            public void close() { /* unnecessary */ }
+        }).toList();
+
+        MidiController.sendAllNotesOff(receivers);
+
+        for (var messages : messagesByReceiver) {
+            assertEquals(16, messages.size());
+            for (int channel = 0; channel < 16; channel++) {
+                var message = messages.get(channel);
+                assertEquals(ShortMessage.CONTROL_CHANGE, message.getCommand());
+                assertEquals(channel, message.getChannel());
+                assertEquals(123, message.getData1());
+                assertEquals(0, message.getData2());
+            }
+        }
     }
 
     @ParameterizedTest

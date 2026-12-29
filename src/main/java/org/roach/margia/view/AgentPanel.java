@@ -2175,6 +2175,7 @@ public class AgentPanel extends Pane {
             var musicianToCopyOpts = componentToCopy.getMusician().getOptions()
                     .copy(MusicianOptions.ID_GENERATOR.getAndIncrement());
             var newMusician = Musician.restoreFromStorage(musicianToCopyOpts);
+            MusicianList.getInstance().addMusician(newMusician);
             addMusicianComponent(newMusician);
             Options.getInstance().getUiOptions().copyMusicianComponentOptions(musicianIdToCopy, newMusician.getId());
         }

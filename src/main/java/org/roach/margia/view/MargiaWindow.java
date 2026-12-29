@@ -579,11 +579,11 @@ public class MargiaWindow extends Stage {
         }
     }
 
-    @SuppressWarnings("static-method")
     @FXML
     private void onRescanMidiClicked() {
         MidiController.getInstance().scanForMidiOutputDevices();
         MidiController.getInstance().scanForMidiInputDevices();
+        optionsWindow.refreshMidiDevices();
     }
 
     @SuppressWarnings("static-method")

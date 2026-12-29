@@ -179,6 +179,15 @@ class OptionsWindow extends BorderPane {
         }
     }
 
+    void refreshMidiDevices() {
+        defaultPanel.refreshMidiDevices();
+        musicianPanels.values().forEach(MusicianOptionsPanel::refreshMidiDevices);
+        if (musicianScrollPane.getContent() instanceof MusicianOptionsPanel activePanel
+                && activePanel != defaultPanel && !musicianPanels.containsValue(activePanel)) {
+            activePanel.refreshMidiDevices();
+        }
+    }
+
     public ObservableList<Integer> getSelectedAgentIds() {
         return FXCollections.unmodifiableObservableList(selectedAgentIds);
     }

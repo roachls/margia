@@ -42,6 +42,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
     final int id;
     private final MusicianOptions options;
     private final Runnable keyRegistryListener = this::refreshKeyItems;
+    private boolean refreshingDeviceItems;
 
     /**
      * @param options {@link MusicianOptions} to initialize the panel with
@@ -98,7 +99,11 @@ public class MusicianMusicalOptionsPanel extends VBox {
             }
         });
 
-        device.valueProperty().addListener((_, _, newVal) -> options.setDeviceName(newVal));
+        device.valueProperty().addListener((_, _, newVal) -> {
+            if (!refreshingDeviceItems) {
+                options.setDeviceName(newVal);
+            }
+        });
     }
 
     MusicianMusicalOptionsPanel(List<MusicianMusicalOptionsPanel> others) {
@@ -232,7 +237,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
         setMismatchHighlight(device, !allDevicesNamesSame);
         device.setValue(options.getDeviceName());
         device.valueProperty().addListener((_, _, newVal) -> {
-            if (newVal == null || newVal.isEmpty()) {
+            if (refreshingDeviceItems || newVal == null || newVal.isEmpty()) {
                 return;
             }
             setMismatchHighlight(device, false);
@@ -283,10 +288,7 @@ public class MusicianMusicalOptionsPanel extends VBox {
         instrument.getItems().add("Use device default");
         instrument.getItems().addAll(GeneralMidiInstrument.NAMES);
 
-        var availableDevices = new TreeSet<String>();
-        availableDevices.add("");
-        availableDevices.addAll(MidiController.getInstance().getAvailableOutputDevices());
-        device.getItems().addAll(availableDevices);
+        refreshAvailableDevices();
 
         StringConverter<Integer> noteConverter = createNoteStringConverter();
         if (rangeLow.getValueFactory() instanceof SpinnerValueFactory.IntegerSpinnerValueFactory lowFactory
@@ -329,6 +331,23 @@ public class MusicianMusicalOptionsPanel extends VBox {
             key.setValue(modelKey);
         } else {
             key.setValue("");
+        }
+    }
+
+    void refreshAvailableDevices() {
+        String selectedDevice = options.getDeviceName();
+        var availableDevices = new TreeSet<String>();
+        availableDevices.add("");
+        availableDevices.addAll(MidiController.getInstance().getAvailableOutputDevices());
+
+        refreshingDeviceItems = true;
+        try {
+            device.getSelectionModel().clearSelection();
+            device.setValue(null);
+            device.getItems().setAll(availableDevices);
+            device.setValue(selectedDevice);
+        } finally {
+            refreshingDeviceItems = false;
         }
     }
 
