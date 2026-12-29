@@ -216,6 +216,7 @@ These are the steps I used to test MARGIA on Windows 11. I have not tested MARGI
 	<ol type="a">
 	    <li>Under "New Port Name", type "loopMIDI from MARGIA"</li>
 		<li>Click the + to add the new port</li>
+		<li>If you plan on sending MIDI from a DAW to MARGIA, type "loopMIDI from DAW" under "New Port Name" and click the + to add the new port</li>
 		<li>Close loopMIDI (if desired)</li>
 	</ol>
 1. Download and install [MIDIMapper Configurator](https://coolsoft.altervista.org/en/midimapper)
