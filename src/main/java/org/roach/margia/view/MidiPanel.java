@@ -177,6 +177,7 @@ public class MidiPanel extends VBox implements MidiReceiver {
         // Declarative Disable Bindings
         var externalNotSelected = external.selectedProperty().not();
         var externalTimingDisabled = externalNotSelected.or(useExternalTiming.selectedProperty().not());
+        var panDisabled = sendPanMessage.selectedProperty().not();
         var verticalPanDisabled = externalNotSelected.or(sendVerticalPanMessage.selectedProperty().not());
         var depthPropertiesDisabled = externalNotSelected.or(sendDepthMessage.selectedProperty().not());
 
@@ -203,9 +204,11 @@ public class MidiPanel extends VBox implements MidiReceiver {
 
         // Prevent sending MIDI clock out while slaved to an external MIDI clock
         sendMidiTimecode.disableProperty().bind(externalNotSelected.or(useExternalTiming.selectedProperty()));
-        sendPanMessage.disableProperty().bind(externalNotSelected);
         sendVerticalPanMessage.disableProperty().bind(externalNotSelected);
         sendDepthMessage.disableProperty().bind(externalNotSelected);
+        
+        panController.disableProperty().bind(panDisabled);
+        panWithRelativeLocations.disableProperty().bind(panDisabled);
 
         verticalPanController.disableProperty().bind(verticalPanDisabled);
         verticalPanControllerLabel.disableProperty().bind(verticalPanDisabled);
