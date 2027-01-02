@@ -209,6 +209,31 @@ All session settings are stored in YAML format with a ".margia" extension. Rule-
 			
 ### Setup
 
+**Update:** if you are using a more recent update of Windows 11, you can use Windows MIDI Services from Microsoft instead of loopMIDI.
+
+>[!NOTE]
+>If you already have loopMIDI and MIDI Configurator installed, uninstall them first.
+
+1. Go to the [Windows MIDI Services](https://github.com/microsoft/MIDI/releases) page.
+1. Scroll down to "Assets" and expand it.
+1. Download and run the Windows.MIDI.Services.Tools installer for your computer architecture.
+1. Also download and run the Windows.MIDI.Services.Transports installer for your computer architecture.
+1. Click the Windows button and type "MIDI Settings" to run the MIDI settings app
+1. Click "Open Configurations"
+1. Click "New configuration" and add a new configuration
+1. Click "Use this one" next to the new configuration
+1. Click "Restart MIDI Service"
+1. Close the MIDI Configurations window
+1. On the MIDI Settings window, click on "Loopback Setup" at the top left
+1. Click on "MIDI 1.0 Basic Loopbacks"
+1. Click on "New basic loopback"
+1. Type in the name "from MARGIA" and click Create
+1. Click on "New basic loopback" again
+1. Type in the name "to MARGIA" and click Create
+
+>[!NOTE]
+>Only continue as a fallback if the above steps didn't work for you.
+
 These are the steps I used to test MARGIA on Windows 11. I have not tested MARGIA on any other operating system (sorry). I have tested with the Reason DAW (my DAW of choice) and Ableton, as well as VCV Rack.
 
 1. Download and install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html)
