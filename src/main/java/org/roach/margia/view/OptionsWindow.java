@@ -181,6 +181,7 @@ class OptionsWindow extends BorderPane {
 
     void refreshMidiDevices() {
         midiPanel.refreshAvailableInputDevices();
+        midiPanel.refreshAvailableOutputDevices();
         defaultPanel.refreshMidiDevices();
         musicianPanels.values().forEach(MusicianOptionsPanel::refreshMidiDevices);
         if (musicianScrollPane.getContent() instanceof MusicianOptionsPanel activePanel
@@ -329,11 +330,13 @@ class OptionsWindow extends BorderPane {
             uiPanel.showRotationAxis.setSelected(options.getUiOptions().isShowRotationAxis());
             miscPanel.randomSeedSpinner.getValueFactory().setValue(options.getRandomSeed());
             midiPanel.external.setSelected(options.getMidiOptions().isUsingExternalMidi());
+            midiPanel.useExternalTiming.setSelected(options.getMidiOptions().isUsingExternalTiming());
             midiPanel.tempoController.getValueFactory().setValue(options.getMidiOptions().getTempoController());
             midiPanel.tempoControllerDevice.setValue(options.getMidiOptions().getTempoControllerDevice());
             midiPanel.tempoMinimum.getValueFactory().setValue(options.getMusicOptions().getTempoMinimum());
             midiPanel.tempoMaximum.getValueFactory().setValue(options.getMusicOptions().getTempoMaximum());
             midiPanel.sendMidiTimecode.setSelected(options.getMidiOptions().isSendingMidiTimecode());
+            midiPanel.refreshAvailableOutputDevices();
             midiPanel.sendPanMessage.setSelected(options.getMidiOptions().isSendPanMessage());
             midiPanel.panController.getValueFactory().setValue(options.getMidiOptions().getPanController());
             midiPanel.panWithRelativeLocations.setSelected(options.getMidiOptions().isPanWithRelativeLocations());

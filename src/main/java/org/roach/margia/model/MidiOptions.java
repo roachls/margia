@@ -65,6 +65,9 @@ public class MidiOptions {
             if (!Objects.equals(oldVal, newVal)) {
                 Options.getInstance().setDirty();
             }
+            if (Boolean.TRUE.equals(newVal)) {
+                setSendingMidiTimecode(false);
+            }
         });
 
         this.externalTimingDevice.addListener((_, oldVal, newVal) -> {
@@ -120,8 +123,12 @@ public class MidiOptions {
      *                            timing
      */
     public void setDevicesToSendTiming(Set<String> devicesToSendTiming) {
-        this.devicesToSendTiming.clear();
-        this.devicesToSendTiming.addAll(Objects.requireNonNull(devicesToSendTiming));
+        var updatedDevices = Set.copyOf(Objects.requireNonNull(devicesToSendTiming));
+        if (!this.devicesToSendTiming.equals(updatedDevices)) {
+            this.devicesToSendTiming.clear();
+            this.devicesToSendTiming.addAll(updatedDevices);
+            Options.getInstance().setDirty();
+        }
     }
 
     /**
@@ -135,6 +142,9 @@ public class MidiOptions {
     public void setSendingMidiTimecode(boolean sendingMidiTimecode) {
         if (!usingExternalMidi.get() && sendingMidiTimecode)
             return; // can't send timecodes if not using external MIDI
+        if (sendingMidiTimecode) {
+            usingExternalTiming.set(false);
+        }
         var oldControlDawTiming = this.sendingMidiTimecode;
         this.sendingMidiTimecode = sendingMidiTimecode;
         if (oldControlDawTiming != this.sendingMidiTimecode) {
@@ -410,7 +420,7 @@ public class MidiOptions {
         this.usingExternalMidi.set(other.usingExternalMidi.get());
         this.devicesToSendTiming.clear();
         this.devicesToSendTiming.addAll(other.devicesToSendTiming);
-        this.sendingMidiTimecode = other.sendingMidiTimecode;
+        setSendingMidiTimecode(other.sendingMidiTimecode);
         this.tempoController = other.tempoController;
         this.tempoControllerDevice.set(other.tempoControllerDevice.get());
         this.sendPanMessage = other.sendPanMessage;
@@ -419,7 +429,7 @@ public class MidiOptions {
         this.sendVerticalPanMessage = other.sendVerticalPanMessage;
         this.verticalPanController = other.verticalPanController;
         this.verticalPanWithRelativeLocations = other.verticalPanWithRelativeLocations;
-        this.usingExternalTiming.set(other.usingExternalTiming.get());
+        setUsingExternalTiming(other.usingExternalTiming.get());
         this.externalTimingDevice.set(other.externalTimingDevice.get());
         this.sendDepthMessage = other.sendDepthMessage;
         this.depthController = other.depthController;

@@ -1,6 +1,7 @@
 package org.roach.margia.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.roach.margia.model.Chord;
+import org.roach.margia.model.MidiOptions;
 import org.roach.margia.model.MusicianOptions;
 import org.roach.margia.storage.Options;
 import org.slf4j.Logger;
@@ -44,6 +46,18 @@ class MidiControllerTest {
         assertEquals(2, messages.size());
         assertEquals(10, messages.get(0).getData1());
         assertEquals(11, messages.get(1).getData1());
+    }
+
+    @Test
+    void externalTimingAndMidiTimecodeAreMutuallyExclusive() {
+        var midiOptions = new MidiOptions();
+        midiOptions.setUsingExternalMidi(true);
+
+        midiOptions.setUsingExternalTiming(true);
+        assertFalse(midiOptions.isSendingMidiTimecode());
+
+        midiOptions.setSendingMidiTimecode(true);
+        assertFalse(midiOptions.isUsingExternalTiming());
     }
 
     @Test

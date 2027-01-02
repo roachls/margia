@@ -414,14 +414,16 @@ public class MidiController {
     }
 
     /**
-     * Set the given chord to play next and run a callback when its note-off is sent.
+     * Set the given chord to play next and run a callback when its note-off is
+     * sent.
      *
      * @param busName           MIDI output device
      * @param midiChannel       MIDI channel
      * @param chord             chord to send
      * @param instrumentProgram General MIDI program number (0-127), or {@code -1}
      *                          to leave it unchanged
-     * @param onNoteOff         callback invoked after this chord's note-off messages
+     * @param onNoteOff         callback invoked after this chord's note-off
+     *                          messages
      */
     public void playChord(String busName, int midiChannel, Chord chord, int instrumentProgram, Runnable onNoteOff) {
         if (busName == null || busName.isBlank()) {
@@ -445,7 +447,8 @@ public class MidiController {
      * @param midiChannel       MIDI channel
      * @param note              MIDI note
      * @param velocity          note velocity
-     * @param instrumentProgram General MIDI program, or {@code -1} to leave it unchanged
+     * @param instrumentProgram General MIDI program, or {@code -1} to leave it
+     *                          unchanged
      */
     public void playNoteOn(String busName, int midiChannel, int note, int velocity, int instrumentProgram) {
         if (busName == null || busName.isBlank()) {
@@ -484,9 +487,7 @@ public class MidiController {
     /**
      * @return the current recording pulse, or {@code -1} when recording is inactive
      */
-    public long getRecordingClockPulse() {
-        return recording.isRecording() ? recording.getClockPulse() : -1;
-    }
+    public long getRecordingClockPulse() { return recording.isRecording() ? recording.getClockPulse() : -1; }
 
     /**
      * Record a note already sent in real time.
@@ -496,7 +497,8 @@ public class MidiController {
      * @param note              output MIDI note
      * @param length            note length in transport ticks
      * @param velocity          note velocity
-     * @param instrumentProgram General MIDI program, or {@code -1} to leave it unchanged
+     * @param instrumentProgram General MIDI program, or {@code -1} to leave it
+     *                          unchanged
      * @param startPulse        recording pulse captured when the note started
      */
     public void recordReceivedNote(String busName, int midiChannel, int note, int length, int velocity,
@@ -680,6 +682,15 @@ public class MidiController {
     /**
      * Send a clock pulse. Pulses should be sent 24 per beat
      */
+    public synchronized void prepareTimingOutputs() {
+        for (String deviceName : Options.getInstance().getMidiOptions().getDevicesToSendTiming()) {
+            tryToObtainReceiverForBus(deviceName);
+        }
+    }
+
+    /**
+     * Sends out a clock pulse to configured external devices
+     */
     public void sendClockPulse() {
         var devices = Options.getInstance().getMidiOptions().getDevicesToSendTiming();
         if (devices.isEmpty()) {
@@ -701,6 +712,7 @@ public class MidiController {
      * Send a MIDI clock start message
      */
     public void sendStart() {
+        prepareTimingOutputs();
         sending.set(true);
         try {
             var startMsg = new ShortMessage(ShortMessage.START);
@@ -719,6 +731,7 @@ public class MidiController {
      * Send a MIDI clock stop message
      */
     public void sendStop() {
+        prepareTimingOutputs();
         sending.set(false);
         try {
             var stopMsg = new ShortMessage(ShortMessage.STOP);

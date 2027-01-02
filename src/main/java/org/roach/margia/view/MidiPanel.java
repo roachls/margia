@@ -1,14 +1,17 @@
 package org.roach.margia.view;
 
 import java.io.IOException;
+import java.util.Set;
 
 import javax.sound.midi.ShortMessage;
 
+import org.controlsfx.control.CheckComboBox;
 import org.roach.margia.controller.MidiController;
 import org.roach.margia.controller.MidiController.MidiReceiver;
 import org.roach.margia.storage.Options;
 
 import javafx.application.Platform;
+import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.*;
@@ -37,6 +40,10 @@ public class MidiPanel extends VBox implements MidiReceiver {
     Spinner<Integer> tempoMaximum;
     @FXML
     CheckBox sendMidiTimecode;
+    @FXML
+    Label timingOutputDevicesLabel;
+    @FXML
+    CheckComboBox<String> timingOutputDevices;
     @FXML
     CheckBox sendPanMessage;
     @FXML
@@ -98,6 +105,7 @@ public class MidiPanel extends VBox implements MidiReceiver {
         var inputDeviceNames = MidiController.getInstance().getInputDeviceNames();
         externalTimingDevice.getItems().setAll(inputDeviceNames);
         tempoControllerDevice.getItems().setAll(inputDeviceNames);
+        refreshAvailableOutputDevices();
 
         // Initialize all controls from saved options
         external.selectedProperty().bindBidirectional(midiOpts.usingExternalMidiProperty());
@@ -127,6 +135,7 @@ public class MidiPanel extends VBox implements MidiReceiver {
         external.selectedProperty().addListener((_, _, selected) -> {
             if (selected != null && !selected.booleanValue()) {
                 stopLearningTempoController();
+                sendMidiTimecode.setSelected(false);
             }
         });
         learnTempoController.setOnAction(_ -> toggleTempoControllerLearning());
@@ -145,7 +154,19 @@ public class MidiPanel extends VBox implements MidiReceiver {
         depthWithRelativeLocations.setSelected(midiOpts.isDepthWithRelativeLocations());
 
         // Listeners for non-property fields
-        sendMidiTimecode.selectedProperty().addListener((_, _, newVal) -> midiOpts.setSendingMidiTimecode(newVal));
+        sendMidiTimecode.selectedProperty().addListener((_, _, newVal) -> {
+            midiOpts.setSendingMidiTimecode(newVal);
+            if (newVal != null && newVal.booleanValue()) {
+                useExternalTiming.setSelected(false);
+            }
+        });
+        useExternalTiming.selectedProperty().addListener((_, _, selected) -> {
+            if (selected != null && selected.booleanValue()) {
+                sendMidiTimecode.setSelected(false);
+            }
+        });
+        timingOutputDevices.getCheckModel().getCheckedItems().addListener(
+                (ListChangeListener<String>) _ -> updateTimingOutputDevices());
         sendPanMessage.selectedProperty().addListener((_, _, newVal) -> midiOpts.setSendPanMessage(newVal));
         panController.valueProperty().addListener((_, _, newVal) -> {
             if (newVal != null) {
@@ -181,7 +202,6 @@ public class MidiPanel extends VBox implements MidiReceiver {
         var verticalPanDisabled = externalNotSelected.or(sendVerticalPanMessage.selectedProperty().not());
         var depthPropertiesDisabled = externalNotSelected.or(sendDepthMessage.selectedProperty().not());
 
-        useExternalTiming.disableProperty().bind(externalNotSelected);
         externalTimingDevice.disableProperty().bind(externalTimingDisabled);
         tempoControllerDevice.disableProperty().bind(externalNotSelected);
         tempoControllerDeviceLabel.disableProperty().bind(externalNotSelected);
@@ -203,7 +223,12 @@ public class MidiPanel extends VBox implements MidiReceiver {
         }
 
         // Prevent sending MIDI clock out while slaved to an external MIDI clock
-        sendMidiTimecode.disableProperty().bind(externalNotSelected.or(useExternalTiming.selectedProperty()));
+        sendMidiTimecode.disableProperty().bind(externalNotSelected);
+        useExternalTiming.disableProperty().bind(externalNotSelected);
+        timingOutputDevices.disableProperty().bind(
+                externalNotSelected.or(sendMidiTimecode.selectedProperty().not()));
+        timingOutputDevicesLabel.disableProperty().bind(
+                externalNotSelected.or(sendMidiTimecode.selectedProperty().not()));
         sendVerticalPanMessage.disableProperty().bind(externalNotSelected);
         sendDepthMessage.disableProperty().bind(externalNotSelected);
         
@@ -217,6 +242,34 @@ public class MidiPanel extends VBox implements MidiReceiver {
         depthController.disableProperty().bind(depthPropertiesDisabled);
         depthControllerLabel.disableProperty().bind(depthPropertiesDisabled);
         depthWithRelativeLocations.disableProperty().bind(depthPropertiesDisabled);
+    }
+
+    void refreshAvailableOutputDevices() {
+        var midiOpts = Options.getInstance().getMidiOptions();
+        var configuredDevices = Set.copyOf(midiOpts.getDevicesToSendTiming());
+        refreshingTimingOutputDevices = true;
+        try {
+            timingOutputDevices.getCheckModel().clearChecks();
+            timingOutputDevices.getItems().setAll(MidiController.getInstance().getAvailableOutputDevices());
+            for (String deviceName : configuredDevices) {
+                if (timingOutputDevices.getItems().contains(deviceName)) {
+                    timingOutputDevices.getCheckModel().check(deviceName);
+                }
+            }
+        } finally {
+            refreshingTimingOutputDevices = false;
+        }
+    }
+
+    private boolean refreshingTimingOutputDevices;
+
+    private void updateTimingOutputDevices() {
+        if (refreshingTimingOutputDevices) {
+            return;
+        }
+        var selectedDevices = Set.copyOf(timingOutputDevices.getCheckModel().getCheckedItems());
+        Options.getInstance().getMidiOptions().setDevicesToSendTiming(selectedDevices);
+        MidiController.getInstance().prepareTimingOutputs();
     }
 
     void refreshAvailableInputDevices() {
