@@ -219,6 +219,30 @@ public class MidiPanel extends VBox implements MidiReceiver {
         depthWithRelativeLocations.disableProperty().bind(depthPropertiesDisabled);
     }
 
+    void refreshAvailableInputDevices() {
+        var midiOpts = Options.getInstance().getMidiOptions();
+        String externalTimingDeviceName = midiOpts.getExternalTimingDevice();
+        String tempoControllerDeviceName = midiOpts.getTempoControllerDevice();
+        var inputDeviceNames = MidiController.getInstance().getInputDeviceNames();
+
+        externalTimingDevice.valueProperty().unbindBidirectional(midiOpts.externalTimingDeviceProperty());
+        tempoControllerDevice.valueProperty().unbindBidirectional(midiOpts.tempoControllerDeviceProperty());
+        try {
+            externalTimingDevice.getSelectionModel().clearSelection();
+            externalTimingDevice.setValue(null);
+            externalTimingDevice.getItems().setAll(inputDeviceNames);
+            externalTimingDevice.setValue(externalTimingDeviceName);
+
+            tempoControllerDevice.getSelectionModel().clearSelection();
+            tempoControllerDevice.setValue(null);
+            tempoControllerDevice.getItems().setAll(inputDeviceNames);
+            tempoControllerDevice.setValue(tempoControllerDeviceName);
+        } finally {
+            externalTimingDevice.valueProperty().bindBidirectional(midiOpts.externalTimingDeviceProperty());
+            tempoControllerDevice.valueProperty().bindBidirectional(midiOpts.tempoControllerDeviceProperty());
+        }
+    }
+
     private void toggleTempoControllerLearning() {
         if (learningTempoController) {
             stopLearningTempoController();

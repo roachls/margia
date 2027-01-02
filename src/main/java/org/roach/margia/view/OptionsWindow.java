@@ -180,6 +180,7 @@ class OptionsWindow extends BorderPane {
     }
 
     void refreshMidiDevices() {
+        midiPanel.refreshAvailableInputDevices();
         defaultPanel.refreshMidiDevices();
         musicianPanels.values().forEach(MusicianOptionsPanel::refreshMidiDevices);
         if (musicianScrollPane.getContent() instanceof MusicianOptionsPanel activePanel
