@@ -1602,6 +1602,7 @@ public class AgentPanel extends Pane {
 
     class MuteSelectedCommand implements Command {
         private final boolean targetMute;
+        private Map<Integer, Boolean> targetMuteStates;
 
         MuteSelectedCommand() {
             this(true);
@@ -1613,6 +1614,11 @@ public class AgentPanel extends Pane {
 
         @Override
         public void execute(boolean undo) {
+            if (undo) {
+                applyMuteStates(targetMuteStates);
+                return;
+            }
+
             Map<Integer, Boolean> previousMuteStates = new HashMap<>();
             for (var mc : musicianComponents.values()) {
                 if (mc.isSelected()) {
@@ -1623,20 +1629,17 @@ public class AgentPanel extends Pane {
                 return;
             }
 
-            for (var id : previousMuteStates.keySet()) {
-                musicianComponents.get(id).getMusician().getOptions().setMuted(targetMute);
-            }
-
-            if (!undo) {
-                CommandCaretaker
-                        .pushStack(new Memento(this, List.of(new RestoreSelectedCommand(previousMuteStates.keySet()),
-                                _ -> previousMuteStates.forEach((id, wasMuted) -> {
-                                    var mc = musicianComponents.get(id);
-                                    if (mc != null) {
-                                        mc.getMusician().getOptions().setMuted(wasMuted);
-                                    }
-                                }))));
-            }
+            targetMuteStates = previousMuteStates.keySet().stream()
+                    .collect(Collectors.toMap(id -> id, _ -> targetMute));
+            applyMuteStates(targetMuteStates);
+            CommandCaretaker
+                    .pushStack(new Memento(this, List.of(new RestoreSelectedCommand(previousMuteStates.keySet()),
+                            _ -> previousMuteStates.forEach((id, wasMuted) -> {
+                                var mc = musicianComponents.get(id);
+                                if (mc != null) {
+                                    mc.getMusician().getOptions().setMuted(wasMuted);
+                                }
+                            }))));
         }
     }
 
@@ -1660,31 +1663,52 @@ public class AgentPanel extends Pane {
     }
 
     class ToggleMuteSelectedCommand implements Command {
+        private Map<Integer, Boolean> targetMuteStates;
+
         @Override
         public void execute(boolean undo) {
-            Map<Integer, Boolean> previousMuteStates = new HashMap<>();
-            for (var mc : musicianComponents.values()) {
-                if (mc.isSelected()) {
-                    boolean wasMuted = mc.getMusician().getOptions().isMuted();
-                    previousMuteStates.put(mc.getMusician().getId(), wasMuted);
-                    mc.getMusician().getOptions().setMuted(!wasMuted);
-                }
-            }
-            if (previousMuteStates.isEmpty()) {
+            if (undo) {
+                applyMuteStates(targetMuteStates);
                 return;
             }
 
-            if (!undo) {
-                CommandCaretaker
-                        .pushStack(new Memento(this, List.of(new RestoreSelectedCommand(previousMuteStates.keySet()),
-                                _ -> previousMuteStates.forEach((id, wasMuted) -> {
-                                    var mc = musicianComponents.get(id);
-                                    if (mc != null) {
-                                        mc.getMusician().getOptions().setMuted(wasMuted);
-                                    }
-                                }))));
+            Map<Integer, Boolean> previousMuteStates = new HashMap<>();
+            targetMuteStates = new HashMap<>();
+            for (var mc : musicianComponents.values()) {
+                if (mc.isSelected()) {
+                    boolean wasMuted = mc.getMusician().getOptions().isMuted();
+                    int id = mc.getMusician().getId();
+                    previousMuteStates.put(id, wasMuted);
+                    targetMuteStates.put(id, !wasMuted);
+                }
             }
+            if (previousMuteStates.isEmpty()) {
+                targetMuteStates = null;
+                return;
+            }
+
+            applyMuteStates(targetMuteStates);
+            CommandCaretaker
+                    .pushStack(new Memento(this, List.of(new RestoreSelectedCommand(previousMuteStates.keySet()),
+                            _ -> previousMuteStates.forEach((id, wasMuted) -> {
+                                var mc = musicianComponents.get(id);
+                                if (mc != null) {
+                                    mc.getMusician().getOptions().setMuted(wasMuted);
+                                }
+                            }))));
         }
+    }
+
+    private void applyMuteStates(Map<Integer, Boolean> muteStates) {
+        if (muteStates == null) {
+            return;
+        }
+        muteStates.forEach((id, muted) -> {
+            var mc = musicianComponents.get(id);
+            if (mc != null) {
+                mc.getMusician().getOptions().setMuted(muted);
+            }
+        });
     }
 
     class LockSelectedCommand implements Command {
@@ -1808,16 +1832,22 @@ public class AgentPanel extends Pane {
     }
 
     class DeleteSelectedCommand implements Command {
+        private List<Integer> deletedMusicianIds;
+
         @Override
         public void execute(boolean undo) {
-            var selectedMusiciansLocal = musicianComponents.values().stream().filter(MusicianComponent::isSelected)
-                    .toList();
+            var selectedMusiciansLocal = undo && deletedMusicianIds != null
+                    ? deletedMusicianIds.stream().map(musicianComponents::get).filter(Objects::nonNull).toList()
+                    : musicianComponents.values().stream().filter(MusicianComponent::isSelected).toList();
             if (selectedMusiciansLocal.isEmpty()) {
                 return;
             }
 
             var deletedIds = selectedMusiciansLocal.stream().map(m -> m.getMusician().getId())
                     .collect(Collectors.toSet());
+            if (!undo) {
+                deletedMusicianIds = List.copyOf(deletedIds);
+            }
 
             var deletedMusicianOptions = deletedIds.stream()
                     .collect(Collectors.toMap(id -> id, id -> Options.getInstance().getMusicians().get(id)));
